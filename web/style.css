@@ -1160,9 +1160,11 @@ tr.sc-minrow td:first-child { color: #b23b2e; }
 .ob-lines { width: 100%; border-collapse: collapse; font-size: 12.5px; margin: 8px 0 12px; }
 .ob-lines th { text-align: left; color: var(--muted); font-weight: 600; font-size: 11px;
   padding: 5px 8px; border-bottom: 1px solid var(--line); white-space: nowrap; }
-.ob-lines td { padding: 5px 8px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+.ob-lines td { padding: 5px 8px; border-bottom: 1px solid var(--line); white-space: nowrap;
+  text-align: left; }
+/* money columns: heading and amounts both right-aligned, so they line up */
 .ob-lines td:nth-child(6), .ob-lines td:nth-child(7),
-.ob-lines th:nth-child(6), .ob-lines th:nth-child(7) { text-align: right; }
+.ob-lines th:nth-child(6), .ob-lines th:nth-child(7) { text-align: right; font-variant-numeric: tabular-nums; }
 .ob-lines tfoot td { border-bottom: none; text-align: right; color: var(--muted); }
 .ob-lines tfoot tr.ob-tot td { font-weight: 700; color: var(--navy); }
 

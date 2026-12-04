@@ -796,7 +796,7 @@ function loadOutboundPage(asQ, who) {
       ? "Counting subs whose initial service date is in range." : "Counting subs whose sale date is in range.") +
       " Excludes upsells and mosquito upsells. Team average = the outbound team's sales pooled together;" +
       " its revenue, sales and Podium counts are per agent." + ((d.notes || []).length ? " " + d.notes.join(" ") : ""));
-  }, "pay_this", { fullPayPeriod: true });
+  }, "this_month", { noPayPeriods: true });    // no pay periods on the outbound team
   picker.fire();
 }
 
@@ -833,10 +833,9 @@ async function loadOutboundPayroll(asQ) {
     tile(`Paid in ${yr}`, money(thisYear), `${ps.filter((p) => p.end.startsWith(yr)).length} payrolls`, "#1e3659"),
     tile("Accounts paid", ps.reduce((s, p) => s + p.accounts, 0).toLocaleString(), "every payroll shown below", "#7048ba"));
 
-  list.replaceChildren(...ps.map((p, i) => {
+  list.replaceChildren(...ps.map((p) => {
     const box = document.createElement("details");
-    box.className = "ob-period";
-    if (i === 0) box.open = true;
+    box.className = "ob-period";             // all start closed: the list shows at a glance
     const sum = document.createElement("summary");
     sum.innerHTML = `<b>${esc(day(p.start, false))} – ${esc(day(p.end))}</b>` +
       `<span>${p.accounts} account${p.accounts === 1 ? "" : "s"}</span>` +

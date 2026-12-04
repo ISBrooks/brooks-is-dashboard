@@ -205,3 +205,40 @@ def test_only_payroll_runners_can_upload_history(login):
     runner = login(permissions=["payroll.run"])
     d = runner.post("/api/commissions/outbound/import", json={"data": data}).json()
     assert d["agent"] == "Robin Vale" and not d.get("saved")
+
+
+def test_an_app_run_workbook_is_read_per_agent(tmp_path):
+    """The engine's layout: a Summary, then a sheet per agent titled in A1
+    ('Sold Subscriptions — Name'), header on row 5, formula totals, one
+    bonus per row under 'Bonuses and Incentives'."""
+    wb = Workbook()
+    wb.active.title = "Summary"
+    for agent, sales, bonuses in (("Robin Vale", [(8001, 468.0), (8002, 404.0)], [10.0, 5.0]),
+                                  ("Sam Hill", [(8003, 700.0)], [0.0])):
+        ws = wb.create_sheet(agent)
+        ws["A1"] = f"Sold Subscriptions — {agent}"
+        for j, h in enumerate(HEAD + ["Note"], 1):
+            ws.cell(row=5, column=j, value=h)
+        r = 6
+        for cid, cv in sales:
+            ws.cell(row=r, column=1, value=cid)
+            ws.cell(row=r, column=15, value=cv)
+            ws.cell(row=r, column=20, value="Outbound split" if cid == 8002 else "")
+            r += 1
+        r += 2
+        ws.cell(row=r, column=14, value="Commission Paid")
+        ws.cell(row=r, column=15, value=f"=0.03*(SUM(O6:O{r - 3}))")
+        r += 2
+        ws.cell(row=r, column=14, value="Bonuses and Incentives")
+        for b in bonuses:
+            ws.cell(row=r, column=15, value=b)
+            r += 1
+        ws.cell(row=r + 1, column=14, value="TOTAL")
+        ws.cell(row=r + 1, column=15, value="=SUM(O1:O2)")
+    path = tmp_path / "run.xlsx"
+    wb.save(path)
+    robin = outbound_pay.app_period(path, "Robin Vale")
+    assert (robin["commission"], robin["bonus"], robin["total"]) == (26.16, 15.0, 41.16)
+    assert robin["lines"][1]["note"] == "Outbound split"
+    assert outbound_pay.app_period(path, "Sam Hill")["total"] == 21.0
+    assert outbound_pay.app_period(path, "Nobody Here") is None

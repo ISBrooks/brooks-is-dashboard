@@ -436,7 +436,8 @@ function presetRange(p, opts = {}) {
 }
 
 /* Reusable range picker: mounts preset + date inputs + Apply into `mount`,
-   calls onApply(startDay, endDay). Used by every tab. */
+   calls onApply(startDay, endDay). Used by every tab. opts.noPayPeriods
+   leaves out This / Last pay period (the outbound team has no pay periods). */
 function makeRangePicker(mount, onApply, defaultPreset, opts = {}) {
   const preset = document.createElement("select");
   for (const [v, label] of [["pay_this", "This pay period"],
@@ -446,6 +447,7 @@ function makeRangePicker(mount, onApply, defaultPreset, opts = {}) {
       ["last_month", "Last month"], ["ytd", "Year to date"], ["t7", "Trailing 7 days"],
       ["t30", "Trailing 30 days"], ["t90", "Trailing 90 days"],
       ["custom", "Custom…"]]) {
+    if (opts.noPayPeriods && v.startsWith("pay_")) continue;
     preset.append(new Option(label, v));
   }
   preset.value = defaultPreset || "t30";

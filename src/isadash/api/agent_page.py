@@ -877,7 +877,6 @@ def api_my_payroll_lookup(request: Request, q: str = "", as_agent: str = ""):
 # counts they work by, and every payroll they've been paid — the hand-run
 # sheets before 2026-10-28 and the payroll app's runs after. Nothing about
 # inbound calls (conversion, quality, Genesys) applies to them.
-_OUTBOUND_SHOW_AFTER_DAYS = 2      # a run can be re-run for two days; then it shows
 
 
 def _outbound_me(request: Request, as_agent: str):
@@ -942,19 +941,16 @@ def api_my_outbound_metrics(request: Request, start_day: str = "", end_day: str 
 @app.get("/api/my/outbound/payroll")
 def api_my_outbound_payroll(request: Request, as_agent: str = ""):
     """Every payroll this outbound agent has been paid, newest first: the
-    payroll app's runs (once past their re-run window) and the hand-run
-    sheets before them. Card numbers and card holders are never included."""
-    from datetime import timedelta
-
+    payroll app's runs (as soon as they're run — a re-run simply replaces
+    it; Dallin, 2026-12-04) and the hand-run sheets before them. Card numbers and card holders are never included."""
     from .. import outbound_pay
     from .payroll import _outbound_dir, _outbound_runs
     name, err = _outbound_me(request, as_agent)
     if err:
         return err
-    cutoff = (datetime.now() - timedelta(days=_OUTBOUND_SHOW_AFTER_DAYS)).strftime("%Y-%m-%d %H:%M:%S")
     periods = []
     for run in _outbound_runs():
-        if not run["has_file"] or (run["ran_at"] or "") > cutoff:
+        if not run["has_file"]:
             continue
         try:
             p = outbound_pay.app_period(_outbound_dir() / run["file"], name)
