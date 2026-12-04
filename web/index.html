@@ -517,20 +517,22 @@
         <div class="dl-card">
           <div class="aj-field"><label for="aj-type">Adjustment type</label>
             <select id="aj-type">
-              <option value="split">Inside sales split — two ISA reps share one account</option>
-              <option value="outbound">Outbound split — inbound keeps rate minus 3%</option>
-              <option value="rescue">D2D rescue — ISA revives a door-to-door account (50%)</option>
-              <option value="upsell">Upsell — ISA raises an existing account's ACV (9%)</option>
-              <option value="tech_upsell">Technician referral upsell — tech refers, ISA sells</option>
+              <option value="split">Inside Sales Split</option>
+              <option value="outbound">Outbound Split</option>
+              <option value="rescue">Door-to-Door Save</option>
+              <option value="upsell">Upsell</option>
+              <option value="tech_upsell">Tech Referral Upsell</option>
+              <option value="outbound_save">Outbound Save</option>
+              <option value="outbound_bonus">Outbound Bonus</option>
             </select></div>
-          <div class="aj-field"><label for="aj-acct">Account #</label>
+          <div class="aj-field" id="aj-acct-field"><label for="aj-acct">Account #</label>
             <div class="aj-row">
               <input id="aj-acct" inputmode="numeric" autocomplete="off"
                      placeholder="PestRoutes account number">
               <button id="aj-check" class="year-btn">Check</button>
             </div></div>
           <div id="aj-fields"></div>
-          <div class="aj-field"><label for="aj-sub">Subscription</label>
+          <div class="aj-field" id="aj-sub-field"><label for="aj-sub">Subscription</label>
             <select id="aj-sub"><option value="">auto (newest match)</option></select></div>
           <div class="aj-field"><label for="aj-note">Note (optional)</label>
             <input id="aj-note" autocomplete="off"
@@ -553,7 +555,8 @@
       PestRoutes data before anything books: clean rows book within seconds, anything
       ambiguous HOLDS with a reason and retries automatically — nothing books silently.
       Tech-referral upsells pay the sales rep their 9% on the ACV change and also land on
-      the payroll report's "Tech Referral Upsells" sheet for the branch managers.</p>
+      the payroll report's "Tech Referral Upsells" sheet for the branch managers.
+      Outbound Saves and Outbound Bonuses go on the next outbound team payroll.</p>
     </div>
 
     <div id="psub-downloads" class="psubpanel">
@@ -570,6 +573,22 @@
           <div class="dl-row">
             <button class="year-btn run-btn" id="run-go" disabled>Run payroll</button>
             <span class="sub" id="run-state"></span>
+          </div>
+        </div>
+        <div class="dl-card dl-run" id="ob-card" style="display:none">
+          <h3>Outbound team payroll</h3>
+          <p><span id="ob-agents"></span><br>3% of the contract value of every sale
+          whose initial service was done and paid in the range, plus outbound splits,
+          saves and bonuses. No deductions.</p>
+          <div class="dl-row ob-dates" id="ob-run-row">
+            <label>From <input type="date" id="ob-start"></label>
+            <label>To <input type="date" id="ob-end"></label>
+            <button class="year-btn run-btn" id="ob-go">Run outbound payroll</button>
+          </div>
+          <div class="sub ob-state" id="ob-state"></div>
+          <div class="dl-row">
+            <select id="ob-runs"></select>
+            <button class="year-btn" id="ob-dl">Download .xlsx</button>
           </div>
         </div>
         <div class="dl-card">

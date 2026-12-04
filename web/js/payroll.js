@@ -35,7 +35,15 @@ const AJ_FIELDS = {
                 ["tech", "Technician name", "text"],
                 ["branch", "Branch", "branch"],
                 ["acv", "ACV change $", "number"]],
+  // RULES §15: paid on the monthly outbound team payroll, not the ISA engine
+  outbound_save: [["agent2", "Outbound agent (paid 3% of the contract value)", "outbound"]],
+  outbound_bonus: [["agent2", "Outbound agent", "outbound"],
+                   ["acv", "Bonus $", "number"]],
 };
+const AJ_LABEL = { split: "Inside Sales Split", outbound: "Outbound Split",
+                   rescue: "Door-to-Door Save", upsell: "Upsell",
+                   tech_upsell: "Tech Referral Upsell", outbound_save: "Outbound Save",
+                   outbound_bonus: "Outbound Bonus" };
 
 async function initAdjust() {
   if (!AJ.meta) {
@@ -100,6 +108,21 @@ function renderAjFields() {
     wrap.appendChild(el);
     return wrap;
   }));
+  // a bonus is not tied to an account
+  const bonus = typ === "outbound_bonus";
+  $("#aj-acct-field").hidden = bonus;
+  $("#aj-sub-field").hidden = bonus;
+  const acctBox = $("#aj-account");
+  if (bonus) {
+    acctBox.innerHTML = '<p class="sub">An outbound bonus is a flat dollar amount on the ' +
+      "agent's next outbound payroll — no account needed.</p>";
+    acctBox.dataset.bonus = "1";
+  } else if (acctBox.dataset.bonus) {
+    delete acctBox.dataset.bonus;
+    acctBox.innerHTML = '<p class="sub">Enter an account number and press Check.</p>';
+  }
+  $("#aj-note").placeholder = bonus ? "what the bonus is for (shows on their sheet)"
+                                    : "anything the payroll trail should know";
   $("#aj-result").replaceChildren();
 }
 
@@ -122,8 +145,8 @@ async function ajCheckAccount() {
   }
   if (!d.customer && !AJ.subs.length) {
     out.innerHTML = `<p class="aj-hold">Account ${esc(acct)} isn't in the engine database —
-      not ISA-sold or newer than the last sync. An <b>upsell</b> submission will import it
-      live from FieldRoutes; anything else holds until the next sync.</p>`;
+      not ISA-sold or newer than the last sync. An <b>Upsell</b> or <b>Outbound Save</b>
+      looks it up live in FieldRoutes; anything else holds until the next sync.</p>`;
     return;
   }
   const c = d.customer || {};
@@ -134,7 +157,8 @@ async function ajCheckAccount() {
     <div class="aj-sub ${s.active ? "" : "aj-sub-dead"}">
       <b>${esc(s.service_type || "?")}</b> $${Math.round(s.cv || 0)}
       <span class="sub">#${esc(s.sub_id)} · ${s.active ? "active" : "cancelled"} ·
-      sold ${esc(s.sold || "?")}${s.rep ? " by " + esc(s.rep) : " (no ISA rep)"} ·
+      sold ${esc(s.sold || "?")}${s.rep ? " by " + esc(s.rep)
+        : s.seller ? " by " + esc(s.seller) : " (no ISA rep)"} ·
       state ${esc(s.state || "—")}</span>
       ${s.d2d ? `<div class="aj-flag">D2D-sold: ${esc(s.d2d)} — D2D rules apply automatically</div>` : ""}
       ${s.assignments.length ? `<div class="aj-flag">already assigned: ${esc(s.assignments.join("; "))}</div>` : ""}
@@ -205,8 +229,7 @@ async function loadAjRecent() {
     box.replaceChildren(noData("No dashboard submissions yet."));
     return;
   }
-  const label = { split: "Split", outbound: "Outbound", rescue: "Rescue",
-                  upsell: "Upsell", tech_upsell: "Tech referral" };
+  const label = AJ_LABEL;
   box.innerHTML = `<table class="aj-table"><thead><tr>
     <th>When</th><th>By</th><th>Type</th><th>Account</th><th>Agents</th>
     <th>Est. $</th><th>Status</th><th>Detail</th><th></th></tr></thead><tbody>` +
@@ -319,6 +342,131 @@ async function loadDownloads() {
     if (ysel.value) window.location = "/api/commissions/d2d.xlsx?year=" + ysel.value;
   });
   if (can("payroll.run")) loadRunCard();
+  loadOutboundCard();
+}
+
+/* ---------- Outbound team payroll (monthly, RULES §15) ---------- */
+let obPollTimer = null;
+let obWasRunning = false;
+
+function fmtMDY(iso) {
+  const [y, m, d] = (iso || "").split("-").map(Number);
+  return y ? `${m}/${d}/${y}` : "";
+}
+
+async function loadOutboundCard() {
+  const card = $("#ob-card");
+  const r = await fetch("/api/commissions/outbound/status");
+  if (r.status === 403 || r.status === 401) return;
+  const d = await r.json().catch(() => null);
+  if (!d) return;
+  card.style.display = "";
+  $("#ob-agents").textContent = (d.agents || []).length
+    ? d.agents.join(" · ") : "No outbound agents on the Commission Roster yet.";
+  const runRow = $("#ob-run-row");
+  runRow.hidden = !can("payroll.run");
+  const st = $("#ob-start"), en = $("#ob-end"), btn = $("#ob-go"), state = $("#ob-state");
+  if (!st.dataset.touched) st.value = d.default_start;
+  if (!en.dataset.touched) en.value = d.default_end;
+  en.max = d.default_end;
+  const last = d.last;
+  const hasAgents = (d.agents || []).length > 0;
+  const label = () => {
+    const again = !!(last && st.value === last.start);
+    // From after To: the last run already reached yesterday (or a typo)
+    const upToDate = !again && st.value > en.value;
+    btn.textContent = again ? "Re-run outbound payroll"
+      : upToDate ? `Up to date through ${fmtMDY(en.value)}` : "Run outbound payroll";
+    btn.classList.toggle("run-again", again);
+    if (!btn.classList.contains("ob-busy")) btn.disabled = upToDate || !hasAgents;
+  };
+  label();
+
+  // status line: running / failed / last run + what's waiting for the next one
+  const run = d.run || {};
+  clearTimeout(obPollTimer);
+  const money = (n) => "$" + Number(n || 0).toLocaleString(undefined,
+    { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const lines = [];
+  if (run.state === "running") {
+    btn.classList.add("ob-busy");
+    btn.disabled = true;
+    btn.textContent = "Running…";
+    lines.push(`${esc(run.step || "running")} · ${esc(fmtMDY(run.start))} – ` +
+               `${esc(fmtMDY(run.end))} · started ${esc((run.started || "").slice(11, 16))}`);
+    obWasRunning = true;
+    obPollTimer = setTimeout(loadOutboundCard, 4000);
+  } else {
+    btn.classList.remove("ob-busy");
+    label();
+    if (obWasRunning) {
+      obWasRunning = false;
+      st.dataset.touched = ""; en.dataset.touched = "";
+      st.value = d.default_start; en.value = d.default_end;
+      label();
+      if (run.state === "done") toast("✓ Outbound payroll ready to download", "ok", 4000);
+    }
+    if (run.state === "failed") {
+      lines.push(`<span class="aj-bad">Last run failed — ${esc(run.error || "see outbound_run.log")}</span>`);
+    }
+    if (last) {
+      const per = Object.entries(last.agents || {})
+        .map(([a, t]) => `${esc(a.split(" ")[0])} ${money(t.total)}`).join(" · ");
+      const total = Object.values(last.agents || {}).reduce((s, t) => s + (t.total || 0), 0);
+      lines.push(`Last run ${esc(fmtMDY(last.start))} – ${esc(fmtMDY(last.end))}: ` +
+                 `<b>${money(total)}</b>${per ? " (" + per + ")" : ""} · ran ` +
+                 `${esc((last.ran_at || "").slice(5, 16))}${last.ran_by ? " by " + esc(last.ran_by) : ""}`);
+      if ((last.warnings || []).length) {
+        lines.push(`<span class="aj-hold">${last.warnings.length} item(s) to check by hand — ` +
+                   "see the Summary sheet</span>");
+      }
+    } else {
+      lines.push("No outbound payroll run here yet — the manual sheets paid through 10/27/2026.");
+    }
+    const p = d.pending || {};
+    const waiting = [p.outbound_save ? `${p.outbound_save} Outbound Save(s)` : "",
+                     p.outbound_bonus ? `${p.outbound_bonus} bonus(es), ${money(p.bonus_total)}` : ""]
+      .filter(Boolean);
+    if (waiting.length) lines.push("Submitted for the next run: " + waiting.join(" · "));
+  }
+  state.innerHTML = lines.join("<br>");
+
+  const sel = $("#ob-runs");
+  const runs = d.runs || [];
+  sel.replaceChildren(...(runs.length ? runs.map((x) => {
+    const total = Object.values(x.agents || {}).reduce((s, t) => s + (t.total || 0), 0);
+    const o = new Option(`${fmtMDY(x.start)} – ${fmtMDY(x.end)} · ${money(total)}`, x.id);
+    o.disabled = !x.has_file;
+    return o;
+  }) : [Object.assign(new Option("no outbound runs yet", ""), { disabled: true })]));
+  $("#ob-dl").disabled = !runs.length;
+
+  if (!btn.dataset.bound) {
+    btn.dataset.bound = "1";
+    for (const el of [st, en]) {
+      el.addEventListener("change", () => { el.dataset.touched = "1"; label(); });
+    }
+    $("#ob-dl").addEventListener("click", () => {
+      if (sel.value) window.location = "/api/commissions/outbound.xlsx?run=" + sel.value;
+    });
+    btn.addEventListener("click", async () => {
+      const again = btn.classList.contains("run-again");
+      if (!confirm(`${again ? "Re-run" : "Run"} the outbound team payroll for ` +
+                   `${fmtMDY(st.value)} – ${fmtMDY(en.value)}?\n\n` +
+                   "Pulls each outbound agent's sales live from FieldRoutes and builds " +
+                   "the workbook. Takes about a minute." +
+                   (again ? "\n\nRe-running REPLACES that run's workbook." : ""))) return;
+      btn.disabled = true;
+      const resp = await fetch("/api/commissions/outbound/run", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ start: st.value, end: en.value }) });
+      const res = await resp.json().catch(() => ({}));
+      if (!res.ok) { toast(res.error || "could not start", "err", 6000); btn.disabled = false; return; }
+      toast("Outbound payroll started", "ok", 2500);
+      obWasRunning = true;
+      setTimeout(loadOutboundCard, 1500);
+    });
+  }
 }
 
 /* ---------- the Lock & Run Payroll button ---------- */

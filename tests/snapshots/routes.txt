@@ -11,6 +11,8 @@ GET /api/commissions/intake/account
 GET /api/commissions/intake/list
 GET /api/commissions/intake/meta
 GET /api/commissions/lookup
+GET /api/commissions/outbound.xlsx
+GET /api/commissions/outbound/status
 GET /api/commissions/report.xlsx
 GET /api/commissions/reports
 GET /api/commissions/roster
@@ -114,6 +116,7 @@ POST /api/auth/request
 POST /api/auth/verify
 POST /api/commissions/intake
 POST /api/commissions/intake/delete
+POST /api/commissions/outbound/run
 POST /api/commissions/roster
 POST /api/commissions/runpayroll
 POST /api/config

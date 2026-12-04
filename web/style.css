@@ -1131,6 +1131,15 @@ tr.sc-minrow td:first-child { color: #b23b2e; }
   background: var(--warn-bg); color: var(--warn-ink); }
 .dl-pre-note[hidden], .badge[hidden] { display: none; }
 #run-pre { margin-left: 6px; vertical-align: middle; }
+/* Outbound team payroll card */
+.ob-dates { flex-wrap: wrap; margin-bottom: 8px; }
+.ob-dates label { font-size: 12px; font-weight: 600; color: var(--muted);
+  display: flex; align-items: center; gap: 6px; }
+.ob-dates input[type=date] { font: inherit; font-size: 13px; padding: 5px 8px;
+  border: 1px solid var(--line); border-radius: 6px; background: var(--card); color: var(--ink); }
+.ob-dates[hidden] { display: none; }
+.ob-state { margin-bottom: 12px; font-size: 12.5px; line-height: 1.45; }
+.ob-state .aj-bad, .ob-state .aj-hold { font-weight: 600; }
 
 /* ---------- Marketing sub-tabs ---------- */
 .mksubpanel { display: none; }

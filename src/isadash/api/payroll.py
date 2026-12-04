@@ -757,7 +757,11 @@ def api_commissions_d2d_xlsx(year: str):
 # verifies against the synced PestRoutes data and books it (or HOLDs it) —
 # the same brain that processes the Google Form, minus all the free-text
 # parsing. Nothing books without that verification step.
-_INTAKE_TYPES = ("split", "outbound", "rescue", "upsell", "tech_upsell")
+_INTAKE_TYPES = ("split", "outbound", "rescue", "upsell", "tech_upsell",
+                 "outbound_save", "outbound_bonus")
+# paid by the monthly outbound payroll, not the ISA engine (RULES §15): they
+# name only the outbound agent, never an ISA rep
+_OUTBOUND_TYPES = ("outbound_save", "outbound_bonus")
 
 
 _INTAKE_DDL = """CREATE TABLE IF NOT EXISTS intake_queue (
@@ -917,8 +921,12 @@ def api_commissions_intake_account(acct: str = "") -> dict:
                 "assignments": [f'{a["rep"]} {a["share"]:.0%} ({a["type"]})'
                                 for a in asg],
                 "upsells": ups})
+        if not subs:
+            # not ISA-sold (a D2D account an outbound agent saved, say): show
+            # it from the dashboard's own copy of every company subscription
+            subs = _dashboard_subs(acct)
         row = conn.execute("SELECT value FROM meta WHERE key='last_sync'").fetchone()
-        return {"tracked": bool(subs),
+        return {"tracked": any(s_.get("origin") != "dashboard" for s_ in subs),
                 "customer": ({"id": cust["customer_id"], "name": cust["name"],
                               "card": bool(cust["card_on_file"]),
                               "status": cust["status"],
@@ -928,6 +936,39 @@ def api_commissions_intake_account(acct: str = "") -> dict:
                 "data_as_of": row["value"] if row else None}
     finally:
         conn.close()
+
+
+_D2D_YEAR = __import__("re").compile(r"\b20\d\d\b")   # 'V- Jose Martinez 2026'
+
+
+def _dashboard_subs(acct: str) -> list[dict]:
+    """An account's subscriptions from the dashboard's own sync (every
+    seller, not just ISAs), shaped like the engine rows for the form."""
+    conn = connect(_settings.db_path)
+    try:
+        rows = conn.execute(
+            """SELECT subscription_id, sold_by_name, service_type, source,
+                      contract_value, date_added_utc, active, office_id,
+                      initial_status
+               FROM subscriptions WHERE customer_id = ?
+               ORDER BY active DESC, date_added_utc DESC""", (acct,)).fetchall()
+    except Exception:                       # noqa: BLE001 — older DB: no columns
+        return []
+    finally:
+        conn.close()
+    out = []
+    for r in rows:
+        seller = r["sold_by_name"] or ""
+        out.append({
+            "sub_id": r["subscription_id"], "rep": None, "seller": seller,
+            "service_type": r["service_type"], "source": r["source"],
+            "origin": "dashboard",              # not in the engine DB
+            "cv": r["contract_value"], "sold": (r["date_added_utc"] or "")[:10],
+            "active": bool(r["active"]), "state": r["initial_status"] or "",
+            "branch": _BRANCHES.get(str(r["office_id"]), ""),
+            "d2d": seller if _D2D_YEAR.search(seller) else "",
+            "assignments": [], "upsells": 0})
+    return out
 
 
 @app.post("/api/commissions/intake")
@@ -949,10 +990,18 @@ def api_commissions_intake(body: dict, request: Request) -> dict:
 
     if typ not in _INTAKE_TYPES:
         return {"error": f"unknown adjustment type '{typ}'"}
-    if not acct.isdigit():
+    if typ == "outbound_bonus":
+        acct = ""                           # a bonus is not tied to an account
+    elif not acct.isdigit():
         return {"error": "account # must be the numeric PestRoutes account number"}
     inbound, outbound = _intake_roster()
-    if a1 not in inbound:
+    if typ in _OUTBOUND_TYPES:
+        a1 = ""
+        if a2 not in outbound:
+            return {"error": "pick the outbound agent from the roster dropdown"}
+        if typ == "outbound_bonus" and (acv is None or acv <= 0):
+            return {"error": "enter the bonus amount (a positive dollar amount)"}
+    elif a1 not in inbound:
         return {"error": "pick the ISA rep from the roster dropdown"}
     if typ == "split" and (a2 not in inbound or a2 == a1):
         return {"error": "a split needs a second, different ISA rep"}
@@ -1138,3 +1187,152 @@ def api_commissions_runpayroll(body: dict, request: Request) -> dict:
         "payroll run for %s started by %s", period,
         (u and (u.get("name") or u.get("email"))) or "admin")
     return {"ok": True, "period_end": period}
+
+
+# --------------- Payroll -> Downloads: Outbound team payroll (RULES §15) -----
+# Monthly, separate from the biweekly ISA run: the engine's
+# scripts/outbound_payroll.py pulls FieldRoutes live for every outbound agent
+# on the commission roster and writes one workbook per run (Summary + a sheet
+# per agent laid out like the hand-run Sold Subscriptions sheets). The engine
+# DB keeps the runs (outbound_runs) and what each paid (outbound_paid), so a
+# sale is paid once and the next run starts the day after the last one ended.
+_OUTBOUND_LIVE_FROM = "2026-10-28"   # the manual sheets paid through 10/27
+
+
+def _outbound_dir() -> Path:
+    return _comm_reports_dir() / "outbound"
+
+
+def _outbound_runs() -> list[dict]:
+    import json as _json
+    import sqlite3 as _sq
+    conn = _comm_db()
+    if conn is None:
+        return []
+    try:
+        rows = conn.execute(
+            "SELECT id, start_date, end_date, ran_at, ran_by, file, totals "
+            "FROM outbound_runs ORDER BY end_date DESC, id DESC").fetchall()
+    except _sq.OperationalError:              # engine not upgraded yet / no runs
+        return []
+    finally:
+        conn.close()
+    out = []
+    for r in rows:
+        try:
+            tot = _json.loads(r["totals"] or "{}")
+        except ValueError:
+            tot = {}
+        out.append({"id": r["id"], "start": r["start_date"], "end": r["end_date"],
+                    "ran_at": r["ran_at"], "ran_by": r["ran_by"] or "",
+                    "file": r["file"],
+                    "has_file": bool(r["file"]) and (_outbound_dir() / r["file"]).is_file(),
+                    "agents": tot.get("agents") or {},
+                    "warnings": tot.get("warnings") or [],
+                    "waiting": tot.get("waiting") or []})
+    return out
+
+
+def _outbound_run_status() -> dict:
+    import json as _json
+    f = Path(_settings.commissions_app_dir) / "data" / "outbound_run.json"
+    st = {}
+    if f.is_file():
+        try:
+            st = _json.loads(f.read_text())
+        except (OSError, ValueError):
+            st = {}
+    if st.get("state") == "running" and not _pid_alive(st.get("pid")):
+        st["state"] = "stale"
+    return st
+
+
+def _outbound_pending() -> dict:
+    """Booked Outbound Saves / Bonuses no run has paid yet."""
+    import sqlite3 as _sq
+    conn = _comm_db()
+    if conn is None:
+        return {}
+    try:
+        paid = {r[0] for r in conn.execute(
+            "SELECT ref FROM outbound_paid WHERE ref LIKE 'intake:%'")}
+        out = {"outbound_save": 0, "outbound_bonus": 0, "bonus_total": 0.0}
+        for qid, typ, amt in conn.execute(
+                "SELECT id, type, acv FROM intake_queue WHERE type IN "
+                "('outbound_save','outbound_bonus') AND status LIKE 'BOOKED%'"):
+            if f"intake:{qid}" in paid:
+                continue
+            out[typ] += 1
+            if typ == "outbound_bonus":
+                out["bonus_total"] += amt or 0
+        return out
+    except _sq.OperationalError:
+        return {}
+    finally:
+        conn.close()
+
+
+@app.get("/api/commissions/outbound/status")
+def api_commissions_outbound_status() -> dict:
+    """The Outbound team payroll card: the agents, the suggested range (the
+    day after the last run through yesterday), past runs, the live status."""
+    from datetime import date as _d, timedelta as _td
+    _inbound, outbound = _intake_roster()
+    runs = _outbound_runs()
+    last = runs[0] if runs else None
+    start = ((_d.fromisoformat(last["end"]) + _td(days=1)).isoformat()
+             if last else _OUTBOUND_LIVE_FROM)
+    return {"agents": outbound, "runs": runs, "last": last,
+            "default_start": start,
+            "default_end": (_d.today() - _td(days=1)).isoformat(),
+            "pending": _outbound_pending(),
+            "run": _outbound_run_status()}
+
+
+@app.post("/api/commissions/outbound/run")
+def api_commissions_outbound_run(body: dict, request: Request) -> dict:
+    """Run the outbound payroll for a range (detached; progress via status).
+    Same start as the last run = re-run it (replaces that workbook)."""
+    from datetime import date as _d
+    body = body or {}
+    try:
+        start = _d.fromisoformat(str(body.get("start") or "")).isoformat()
+        end = _d.fromisoformat(str(body.get("end") or "")).isoformat()
+    except ValueError:
+        return {"error": "pick a From and To date"}
+    if end >= _d.today().isoformat():
+        return {"error": "the To date must be yesterday or earlier, so its last "
+                         "day is complete"}
+    if start > end:
+        return {"error": "From is after To"}
+    runs = _outbound_runs()
+    last = runs[0] if runs else None
+    if last and start != last["start"] and start <= last["end"]:
+        return {"error": f"overlaps the last outbound payroll ({last['start']} to "
+                         f"{last['end']}) — start after {last['end']}, or re-run "
+                         f"that one with From {last['start']}"}
+    if not _intake_roster()[1]:
+        return {"error": "no outbound agents on the commission roster"}
+    if _outbound_run_status().get("state") == "running":
+        return {"error": "an outbound payroll run is already in progress"}
+    u = _user(request)
+    by = (u and (u.get("name") or u.get("email"))) or "admin"
+    if not _spawn_commissions(["outbound_payroll.py", "--start", start, "--end", end,
+                               "--by", by], "outbound_run.log"):
+        return {"error": "could not start the run — check COMMISSIONS_APP_DIR "
+                         "on the server"}
+    logging.getLogger("isadash.commissions").info(
+        "outbound payroll %s to %s started by %s", start, end, by)
+    return {"ok": True, "start": start, "end": end}
+
+
+@app.get("/api/commissions/outbound.xlsx")
+def api_commissions_outbound_xlsx(run: int):
+    """One outbound payroll run's workbook, as the engine wrote it."""
+    from fastapi.responses import FileResponse
+    r = next((x for x in _outbound_runs() if x["id"] == run), None)
+    if not r or not r["has_file"]:
+        return JSONResponse({"error": "no workbook for that run"}, status_code=404)
+    return FileResponse(
+        _outbound_dir() / r["file"], filename=r["file"],
+        media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
