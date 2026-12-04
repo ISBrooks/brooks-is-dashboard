@@ -64,6 +64,8 @@ GET /api/my/calls
 GET /api/my/clock
 GET /api/my/inbound
 GET /api/my/mm
+GET /api/my/outbound/metrics
+GET /api/my/outbound/payroll
 GET /api/my/payroll/lookup
 GET /api/my/payroll/periods
 GET /api/my/payroll/report.csv
@@ -116,6 +118,7 @@ POST /api/auth/request
 POST /api/auth/verify
 POST /api/commissions/intake
 POST /api/commissions/intake/delete
+POST /api/commissions/outbound/import
 POST /api/commissions/outbound/run
 POST /api/commissions/roster
 POST /api/commissions/runpayroll

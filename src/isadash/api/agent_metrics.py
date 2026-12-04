@@ -257,14 +257,16 @@ def api_scorecard(start_day: str = "", end_day: str = "", days: int = 30,
         # the team as one pooled book of business (every sub / every audited
         # call counted once) — what the agent page compares each rep against.
         # Revenue is the average per rep who had any counted subs.
-        tot = {f: sum(k[f] for k in stat.values()) for f in next(iter(stat.values()), {})}
-        tq = sum(v[0] or 0 for v in conv.values())
-        ts = sum(v[1] or 0 for v in conv.values())
-        team = None
-        if tot:
-            sellers = sum(1 for k in stat.values() if k["subs"])
+        def pooled(names) -> dict | None:
+            ks = [stat[n] for n in names if n in stat]
+            if not ks:
+                return None
+            tot = {f: sum(k[f] for k in ks) for f in ks[0]}
+            tq = sum(conv[n][0] or 0 for n in names if n in conv)
+            ts = sum(conv[n][1] or 0 for n in names if n in conv)
+            sellers = sum(1 for k in ks if k["subs"])
             tn = tot["subs"]
-            team = {
+            return {
                 "agent": "Team average",
                 "conversion_pct": pct(ts, tq),
                 "call_grade": None,
@@ -279,9 +281,15 @@ def api_scorecard(start_day: str = "", end_day: str = "", days: int = 30,
                 "monthly_pct": pct(tot["monthly"], tot["recurring"]),
                 "subs": round(tn / sellers, 1) if sellers else None,
                 "outbound_subs": round((tn - tot["inb"]) / sellers, 1) if sellers else None,
-                "sts_pct": _sts([st for v in sts_by.values() for st in v])["sts_pct"],
+                "sts_pct": _sts([st for n in names if n in sts_by for st in sts_by[n]])["sts_pct"],
             }
+
+        team = pooled(list(stat))
+        # the outbound team on its own: what an outbound agent's page compares
+        # them against (Dallin, 2026-12-04)
+        outbound_team = pooled([n for n in _settings.outbound_agents if n in stat])
         return {"start": sd, "end": ed, "rows": rows, "team": team,
+                "outbound_team": outbound_team,
                 "tiers": _load_config(conn)["scorecard_tiers"]}
     finally:
         conn.close()

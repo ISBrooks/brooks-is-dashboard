@@ -1,5 +1,22 @@
 {
  "end": "2026-10-24",
+ "outbound_team": {
+  "acv": 977.0,
+  "agent": "Team average",
+  "aip": 149.83,
+  "apay_pct": 87.5,
+  "call_grade": null,
+  "conversion_pct": 21.9,
+  "monthly_pct": 90.9,
+  "multi18_pct": 18.2,
+  "multi24_pct": 45.5,
+  "multi_total_pct": 63.6,
+  "outbound_subs": 8.0,
+  "rev": 10741.92,
+  "signed_pct": 50.0,
+  "sts_pct": 84.6,
+  "subs": 11.0
+ },
  "rows": [
   {
    "acv": 1146.0,

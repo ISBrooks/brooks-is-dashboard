@@ -45,6 +45,8 @@
 403 200 /api/my/clock
 403 200 /api/my/inbound
 403 502 /api/my/mm
+403 403 /api/my/outbound/metrics
+403 403 /api/my/outbound/payroll
 403 200 /api/my/power
 403 200 /api/my/pto
 403 200 /api/my/quality

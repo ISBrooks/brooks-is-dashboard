@@ -1144,6 +1144,27 @@ tr.sc-minrow td:first-child { color: #b23b2e; }
 .ob-dates[hidden] { display: none; }
 .ob-state { margin-bottom: 12px; font-size: 12.5px; line-height: 1.45; }
 .ob-state .aj-bad, .ob-state .aj-hold { font-weight: 600; }
+.ob-hist { margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--line);
+  font-size: 12.5px; display: flex; flex-direction: column; gap: 8px; align-items: flex-start; }
+.ob-hist[hidden] { display: none; }
+.ob-hist-pick { cursor: pointer; }
+
+/* agent page -> Outbound: one collapsible box per payroll */
+.ob-pay-list { display: flex; flex-direction: column; gap: 10px; }
+.ob-period { background: #fff; border: 1px solid var(--line); border-radius: 10px; padding: 0 14px; }
+.ob-period > summary { cursor: pointer; padding: 11px 0; display: flex; flex-wrap: wrap;
+  align-items: center; gap: 6px 18px; font-size: 13.5px; }
+.ob-period > summary span { color: var(--muted); }
+.ob-period > summary .ob-total { color: var(--navy); font-weight: 700; margin-left: auto; }
+.ob-period[open] > summary { border-bottom: 1px solid var(--line); }
+.ob-lines { width: 100%; border-collapse: collapse; font-size: 12.5px; margin: 8px 0 12px; }
+.ob-lines th { text-align: left; color: var(--muted); font-weight: 600; font-size: 11px;
+  padding: 5px 8px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+.ob-lines td { padding: 5px 8px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+.ob-lines td:nth-child(6), .ob-lines td:nth-child(7),
+.ob-lines th:nth-child(6), .ob-lines th:nth-child(7) { text-align: right; }
+.ob-lines tfoot td { border-bottom: none; text-align: right; color: var(--muted); }
+.ob-lines tfoot tr.ob-tot td { font-weight: 700; color: var(--navy); }
 
 /* ---------- Marketing sub-tabs ---------- */
 .mksubpanel { display: none; }

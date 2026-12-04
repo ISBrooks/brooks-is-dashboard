@@ -37,12 +37,23 @@ async function loadUsers() {
 
 function usAllKeys() { return US.groups.flatMap((g) => g.items.map((i) => i.key)); }
 
+// the page tabs an agent login starts with: the outbound team gets the one
+// Outbound page; everyone else every inside-sales tab
+function usDefaultTabs(agent) {
+  const keys = (US.agent_tabs || []).map((t) => t.key);
+  return (US.outbound_agents || []).includes(agent)
+    ? keys.filter((k) => k === "me.outbound") : keys.filter((k) => k !== "me.outbound");
+}
+
 function usAccess(u) {
   if (u.owner) return "Owner — everything";
   if (u.kind === "agent") {
-    const tabs = (US.agent_tabs || []).filter((t) => u.permissions.includes(t.key)).map((t) => t.label.split(" (")[0]);
-    const all = (US.agent_tabs || []).length;
-    return "Own page · " + (u.agent || "no agent linked") + (all && tabs.length < all ? ` · ${tabs.length ? tabs.join(", ") : "nothing"} only` : "");
+    const held = (US.agent_tabs || []).filter((t) => u.permissions.includes(t.key));
+    const tabs = held.map((t) => t.label.split(" (")[0]);
+    // the usual set for this kind of agent: inside sales, or the outbound page
+    const usual = usDefaultTabs(u.agent);
+    const isUsual = held.length === usual.length && held.every((t) => usual.includes(t.key));
+    return "Own page · " + (u.agent || "no agent linked") + (isUsual ? "" : ` · ${tabs.length ? tabs.join(", ") : "nothing"} only`);
   }
   const all = usAllKeys().length, n = u.permissions.length;
   if (!n) return "Nothing ticked yet";
@@ -202,12 +213,18 @@ function openUserModal(user) {
   for (const it of (US.agent_tabs || [])) {
     const lab = document.createElement("label");
     const cb = document.createElement("input"); cb.type = "checkbox";
-    cb.checked = isNew || u.kind !== "agent" ? true : u.permissions.includes(it.key);
+    cb.checked = isNew || u.kind !== "agent" ? usDefaultTabs(u.agent || "").includes(it.key) : u.permissions.includes(it.key);
     tabBoxes[it.key] = cb;
     lab.appendChild(cb); lab.appendChild(document.createTextNode(it.label));
     tabCard.appendChild(lab);
   }
   q("#u-agent-tabs").appendChild(tabCard);
+  // a new login (or one becoming an agent login): picking the agent sets the usual tabs
+  q("#u-agent").addEventListener("change", () => {
+    if (!isNew && u.kind === "agent") return;
+    const want = usDefaultTabs(q("#u-agent").value);
+    for (const [k, cb] of Object.entries(tabBoxes)) cb.checked = want.includes(k);
+  });
   const syncKind = () => {
     const agent = q("#u-kind").value === "agent";
     q("#u-perms").style.display = agent ? "none" : "";

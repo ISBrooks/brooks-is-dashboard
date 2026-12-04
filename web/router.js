@@ -45,7 +45,8 @@ const Router = (() => {
   };
   // the agent page (what an agent login sees, and the /?as=Name preview)
   const ME = { slug: "my", strip: "#me-subtabs", attr: "mesub",
-               subs: { numbers: "numbers", schedule: "schedule", renewal: "renewal-calculator", payroll: "payroll" } };
+               subs: { numbers: "numbers", schedule: "schedule", renewal: "renewal-calculator", payroll: "payroll",
+                       outbound: "outbound" } };
   // old address word -> current one, so a renamed address keeps working
   const ALIASES = {};
 

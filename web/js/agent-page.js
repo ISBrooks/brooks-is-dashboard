@@ -325,6 +325,33 @@ async function myLookup(q, asQ) {
   }));
 }
 
+/* year so far: revenue, sales, and their best day / week / month (My
+   Numbers and the outbound page both show these tiles) */
+function loadYtdTiles(asQ, sel) {
+  return fetch(`/api/my/ytd?x=1${asQ}`).then((r) => r.json()).then((y) => {
+    if (!y || y.error) return;
+    const usd = (v) => "$" + Math.round(v || 0).toLocaleString();
+    const day = (iso) => new Date(iso + "T12:00:00").toLocaleDateString("en-US", { month: "short", day: "numeric" });
+    const tile = (label, big, sub, color) => {
+      const c = document.createElement("div"); c.className = "home-counter";
+      c.style.borderLeftColor = color;
+      c.innerHTML = `<div class="hc-label">${label}</div><div class="hc-big" style="color:${color}">${big}</div>` +
+        `<div class="hc-sub">${sub}</div>`;
+      return c;
+    };
+    const best = (b, sub) => (b ? [usd(b.amount), sub(b)] : ["–", "none yet"]);
+    const [bd, bds] = best(y.best_day, (b) => day(b.date));
+    const [bw, bws] = best(y.best_week, (b) => b.label);
+    const [bm, bms] = best(y.best_month, (b) => b.label);
+    $(sel).replaceChildren(
+      tile(`${y.year} revenue to date`, usd(y.revenue), "contract value you've sold", "#0d9488"),
+      tile(`${y.year} sales to date`, (y.sales || 0).toLocaleString(), "subscriptions sold", "#1e3659"),
+      tile("Best day", bd, bds, "#7048ba"),
+      tile("Best week", bw, bws, "#d98b1f"),
+      tile("Best month", bm, bms, "#c0396f"));
+  }).catch(() => { /* counters stay empty */ });
+}
+
 /* ---------- the agent page ("My Numbers") ----------
    What an agent login gets instead of the tabs. Everything here comes from
    the /api/my/* feeds, which only ever return the signed-in agent's own row
@@ -354,12 +381,14 @@ async function initAgentPage(previewAs) {
     if (b.dataset.mesub === "schedule") { loadMySchedule(asQ, who); loadClock(asQ, !!previewAs); loadMyPto(asQ); loadMyTimeOff(asQ, !!previewAs); }
     if (b.dataset.mesub === "renewal") loadRenewal(asQ);
     if (b.dataset.mesub === "payroll") loadMyPayroll(asQ);
+    if (b.dataset.mesub === "outbound") loadOutboundPage(asQ, who);
   };
   if (meStrip && !meStrip.dataset.bound) {
     meStrip.dataset.bound = "1";
     meStrip.querySelectorAll("button").forEach((b) => b.addEventListener("click", () => showMeSub(b)));
   }
   restrictStrip("#me-subtabs", "mesub", (k) => tabs.includes("me." + k));
+  meStrip.style.display = tabs.length > 1 ? "" : "none";     // one page: no strip
   Router.startAgentPage();              // open the sub-tab named in the address, if allowed
   const firstSub = meStrip.querySelector("button.active");
   if (!tabs.length) {
@@ -376,28 +405,7 @@ async function initAgentPage(previewAs) {
     $("#me-banner").replaceChildren(b);
   }
   // year so far: revenue, sales, and their best day / week / month
-  if (canNumbers) fetch(`/api/my/ytd?x=1${asQ}`).then((r) => r.json()).then((y) => {
-    if (!y || y.error) return;
-    const usd = (v) => "$" + Math.round(v || 0).toLocaleString();
-    const day = (iso) => new Date(iso + "T12:00:00").toLocaleDateString("en-US", { month: "short", day: "numeric" });
-    const tile = (label, big, sub, color) => {
-      const c = document.createElement("div"); c.className = "home-counter";
-      c.style.borderLeftColor = color;
-      c.innerHTML = `<div class="hc-label">${label}</div><div class="hc-big" style="color:${color}">${big}</div>` +
-        `<div class="hc-sub">${sub}</div>`;
-      return c;
-    };
-    const best = (b, sub) => (b ? [usd(b.amount), sub(b)] : ["–", "none yet"]);
-    const [bd, bds] = best(y.best_day, (b) => day(b.date));
-    const [bw, bws] = best(y.best_week, (b) => b.label);
-    const [bm, bms] = best(y.best_month, (b) => b.label);
-    $("#me-counters").replaceChildren(
-      tile(`${y.year} revenue to date`, usd(y.revenue), "contract value you've sold", "#0d9488"),
-      tile(`${y.year} sales to date`, (y.sales || 0).toLocaleString(), "subscriptions sold", "#1e3659"),
-      tile("Best day", bd, bds, "#7048ba"),
-      tile("Best week", bw, bws, "#d98b1f"),
-      tile("Best month", bm, bms, "#c0396f"));
-  }).catch(() => { /* counters stay empty */ });
+  if (canNumbers) loadYtdTiles(asQ, "#me-counters");
 
   const fail = (sel, r, d) => $(sel).replaceChildren(noData(
     (d && d.error) || (r.status === 403 ? "This login isn't linked to an agent yet — ask Dallin."
@@ -727,3 +735,141 @@ async function loadMyTimeOff(asQ, preview) {
 }
 
 const toKind = (r) => (r.kind === "mixed" ? `${r.hours} h PTO + ${r.unpaid_hours} h unpaid` : r.kind === "pto" ? `${r.hours} h PTO` : `${r.unpaid_hours || ""} h unpaid`.trim());
+
+/* ---------- agent page: Outbound (the outbound team's one page) ----------
+   Seyj, Micah and Godfrey get this instead of My Numbers / Schedule /
+   Renewal / Payroll: their year-so-far tiles, their metrics against the
+   OUTBOUND team only (click the team row for each teammate), the Podium
+   counts they work by, then every payroll they've been paid. Nothing about
+   inbound calls (conversion, quality, Genesys, Power Score) applies to them. */
+const OB_ME = { built: false, asQ: "" };
+
+// the IS #'s columns that apply to outbound, then the Podium counts
+function obCols() {
+  const pick = (key, over = {}) => ({ ...SC_COLS.find((c) => c.key === key), ...over });
+  return [
+    pick("agent"),
+    pick("rev"), pick("subs"),
+    pick("acv"), pick("multi_total_pct"), pick("multi24_pct"), pick("multi18_pct"),
+    pick("sts_pct"), pick("apay_pct"), pick("aip"), pick("signed_pct"), pick("monthly_pct"),
+    { key: "calls_made", label: "Total Calls Made", grp: "other", fmt: "int", tip: "Podium: outbound calls made" },
+    { key: "conversations", label: "Total Conversations", grp: "other", fmt: "int",
+      tip: "Podium: conversations messaged (collected each morning for the day before)" },
+    { key: "total_obs", label: "Total OBs", grp: "other", fmt: "int", tip: "Total Calls Made + Total Conversations" },
+  ];
+}
+
+function loadOutboundPage(asQ, who) {
+  if (OB_ME.built && OB_ME.asQ === asQ) return;
+  OB_ME.built = true; OB_ME.asQ = asQ;
+  $("#ob-me-title").textContent = who ? `${who} — My Numbers` : "My Numbers";
+  loadYtdTiles(asQ, "#ob-me-counters");
+  loadOutboundPayroll(asQ);
+
+  let token = 0;
+  const mode = makeModeToggle($("#ob-me-mode"), () => picker.fire(), "serviced");
+  const picker = makeRangePicker($("#ob-me-picker"), async (a, b) => {
+    const t = ++token;
+    $("#ob-me-table").replaceChildren(noData("Loading…"));
+    const m = mode.get();
+    const r = await fetch(`/api/my/outbound/metrics?start_day=${a}&end_day=${b}&mode=${m}${asQ}`);
+    const d = await r.json().catch(() => null);
+    if (t !== token) return;
+    if (!r.ok || !d || !d.rows) {
+      $("#ob-me-table").replaceChildren(noData((d && d.error) || "Couldn't load this right now."));
+      return;
+    }
+    if (!d.rows.length) {
+      $("#ob-me-table").replaceChildren(noData("No sales metrics are tracked for you yet — ask Dallin."));
+      $("#ob-me-tiers").replaceChildren();
+      return;
+    }
+    if (d.updated) {
+      const when = new Date(d.updated).toLocaleString("en-US", { timeZone: "America/Denver",
+        month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
+      $("#ob-me-updated").textContent = `Data last updated ${when} MT`;
+    }
+    d.teamRow = d.team;
+    renderScorecard(d, m, "#ob-me-table", "#ob-me-tiers",
+      { cols: obCols(), goalLabel: "Goal", openHint: "see each teammate" });
+    noteInto("#ob-me-tiers", `${d.start} – ${d.end}. ` + (m === "serviced"
+      ? "Counting subs whose initial service date is in range." : "Counting subs whose sale date is in range.") +
+      " Excludes upsells and mosquito upsells. Team average = the outbound team's sales pooled together;" +
+      " its revenue, sales and Podium counts are per agent." + ((d.notes || []).length ? " " + d.notes.join(" ") : ""));
+  }, "pay_this", { fullPayPeriod: true });
+  picker.fire();
+}
+
+async function loadOutboundPayroll(asQ) {
+  const list = $("#ob-pay-list");
+  list.replaceChildren(noData("Loading…"));
+  const r = await fetch(`/api/my/outbound/payroll?x=1${asQ}`);
+  const d = await r.json().catch(() => null);
+  if (!r.ok || !d || !d.periods) {
+    list.replaceChildren(noData((d && d.error) || "Couldn't load your payroll right now."));
+    return;
+  }
+  const money = (v) => "$" + Number(v || 0).toLocaleString(undefined,
+    { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const day = (iso, yr = true) => (iso ? mpDay(iso, yr) : "–");
+  const tile = (label, big, sub, color) => {
+    const c = document.createElement("div"); c.className = "home-counter";
+    c.style.borderLeftColor = color;
+    c.innerHTML = `<div class="hc-label">${esc(label)}</div><div class="hc-big" style="color:${color}">${esc(big)}</div>` +
+      `<div class="hc-sub">${esc(sub)}</div>`;
+    return c;
+  };
+  const ps = d.periods;
+  if (!ps.length) {
+    $("#ob-pay-tiles").replaceChildren();
+    list.replaceChildren(noData("No payroll to show yet."));
+    return;
+  }
+  const last = ps[0];
+  const yr = String(new Date().getFullYear());
+  const thisYear = ps.filter((p) => p.end.startsWith(yr)).reduce((s, p) => s + p.total, 0);
+  $("#ob-pay-tiles").replaceChildren(
+    tile("Last payroll", money(last.total), `${day(last.start, false)} – ${day(last.end)}`, "#0d9488"),
+    tile(`Paid in ${yr}`, money(thisYear), `${ps.filter((p) => p.end.startsWith(yr)).length} payrolls`, "#1e3659"),
+    tile("Accounts paid", ps.reduce((s, p) => s + p.accounts, 0).toLocaleString(), "every payroll shown below", "#7048ba"));
+
+  list.replaceChildren(...ps.map((p, i) => {
+    const box = document.createElement("details");
+    box.className = "ob-period";
+    if (i === 0) box.open = true;
+    const sum = document.createElement("summary");
+    sum.innerHTML = `<b>${esc(day(p.start, false))} – ${esc(day(p.end))}</b>` +
+      `<span>${p.accounts} account${p.accounts === 1 ? "" : "s"}</span>` +
+      `<span>Commission ${esc(money(p.commission))}</span>` +
+      (p.bonus ? `<span>Bonuses ${esc(money(p.bonus))}</span>` : "") +
+      `<span class="ob-total">Total ${esc(money(p.total))}</span>`;
+    if (p.source === "manual") {
+      const i0 = infoIcon("Paid from the hand-run payroll sheet, before the payroll app took over on Oct 28, 2026.");
+      sum.appendChild(i0);
+    }
+    box.appendChild(sum);
+    const wrap = document.createElement("div"); wrap.className = "table-wrap";
+    const t = document.createElement("table");
+    t.className = "ob-lines";
+    t.innerHTML = "<thead><tr><th>Account</th><th>Customer</th><th>Service</th><th>Sold</th>" +
+      "<th>Initial service</th><th>Contract value</th><th>Paid (3%)</th><th>Note</th></tr></thead>";
+    const tb = document.createElement("tbody");
+    for (const x of p.lines) {
+      const tr = document.createElement("tr");
+      tr.innerHTML = `<td>${esc(x.customer_id)}</td><td>${esc(x.customer || "")}</td>` +
+        `<td>${esc(x.service || "")}</td><td>${esc(x.sold ? day(x.sold) : "")}</td>` +
+        `<td>${esc(x.initial ? day(x.initial) : "")}</td><td>${esc(money(x.cv))}</td>` +
+        `<td>${esc(money(x.amount))}</td><td>${esc(x.note || "")}</td>`;
+      tb.appendChild(tr);
+    }
+    const foot = document.createElement("tfoot");
+    const row = (label, v, cls) => `<tr class="${cls}"><td colspan="6">${esc(label)}</td><td>${esc(money(v))}</td><td></td></tr>`;
+    foot.innerHTML = row("Commission (3% of contract value)", p.commission, "ob-sub") +
+      (p.bonus ? row("Bonuses and incentives" + ((p.bonus_notes || []).length ? " — " + p.bonus_notes.join("; ") : ""), p.bonus, "ob-sub") : "") +
+      row("Total", p.total, "ob-tot");
+    t.append(tb, foot);
+    wrap.appendChild(t);
+    box.appendChild(wrap);
+    return box;
+  }));
+}

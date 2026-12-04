@@ -1294,6 +1294,7 @@ def api_commissions_outbound_status() -> dict:
             "default_start": start,
             "default_end": (_d.today() - _td(days=1)).isoformat(),
             "pending": _outbound_pending(),
+            "history": _outbound_history(),
             "run": _outbound_run_status()}
 
 
@@ -1344,3 +1345,60 @@ def api_commissions_outbound_xlsx(run: int):
     return FileResponse(
         _outbound_dir() / r["file"], filename=r["file"],
         media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+
+
+# --------------- Outbound team payroll: the hand-run history (before 10/28) --
+# The outbound agents' page shows every payroll they were paid. The hand-run
+# workbooks (one per agent, a sheet per pay period) are uploaded here once;
+# outbound_pay reads them, drops the card columns and keeps the rest in this
+# dashboard's DB. Uploading an agent's workbook again replaces their history.
+def _outbound_history() -> list[dict]:
+    from .. import outbound_pay
+    conn = connect(_settings.db_path)
+    try:
+        return outbound_pay.summary(conn)
+    finally:
+        conn.close()
+
+
+@app.post("/api/commissions/outbound/import")
+def api_commissions_outbound_import(body: dict, request: Request) -> dict:
+    """Upload one hand-run outbound workbook (base64 in JSON). Without
+    'confirm' it only reads it and says what it found; with it, saves."""
+    import base64
+
+    from .. import outbound_pay
+    body = body or {}
+    try:
+        data = base64.b64decode(str(body.get("data") or ""), validate=True)
+    except ValueError:
+        return {"error": "That upload didn't come through — try again."}
+    if not data or len(data) > 10_000_000:
+        return {"error": "Pick the agent's commission workbook (.xlsx, under 10 MB)."}
+    _inbound, outbound = _intake_roster()
+    conn = connect(_settings.db_path)
+    try:
+        starts = {r["name"]: r["start_date"] for r in conn.execute(
+            "SELECT name, start_date FROM commission_roster WHERE role = 'outbound'")
+            if r["start_date"]}
+        plan = outbound_pay.plan_import(data, outbound or list(_settings.outbound_agents), starts)
+        if "error" in plan:
+            return plan
+        out = {"agent": plan["agent"], "problems": plan["problems"],
+               "replaces": next((h for h in outbound_pay.summary(conn)
+                                 if h["agent"] == plan["agent"]), None),
+               "periods": [{"sheet": p["sheet"], "start": p["start"], "end": p["end"],
+                            "accounts": len(p["lines"]), "commission": p["commission"],
+                            "bonus": p["bonus"], "total": p["total"]}
+                           for p in plan["periods"]]}
+        if body.get("confirm"):
+            u = _user(request)
+            by = (u and (u.get("name") or u.get("email"))) or "admin"
+            outbound_pay.save_import(conn, plan, by)
+            logging.getLogger("isadash.commissions").info(
+                "outbound history for %s imported by %s (%d periods)",
+                plan["agent"], by, len(plan["periods"]))
+            out["saved"] = True
+        return out
+    finally:
+        conn.close()

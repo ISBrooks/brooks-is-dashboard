@@ -456,8 +456,20 @@ async function loadOutboundCard() {
   }) : [Object.assign(new Option("no outbound runs yet", ""), { disabled: true })]));
   $("#ob-dl").disabled = !runs.length;
 
+  // the hand-run sheets before the app (shown on the outbound agents' page)
+  const hist = d.history || [];
+  $("#ob-hist-row").hidden = !can("payroll.run");
+  $("#ob-hist").innerHTML = "Manual history on the agents' pages: " + (hist.length
+    ? hist.map((h) => `${esc(h.agent.split(" ")[0])} ${h.periods} period(s), ` +
+        `${esc(fmtMDY(h.start))} – ${esc(fmtMDY(h.end))}, ${money(h.total)}`).join(" · ")
+    : "none uploaded yet.");
+
   if (!btn.dataset.bound) {
     btn.dataset.bound = "1";
+    $("#ob-hist-file").addEventListener("change", (e) => {
+      const f = e.target.files[0]; e.target.value = "";
+      if (f) importOutboundHistory(f);
+    });
     for (const el of [st, en]) {
       el.addEventListener("change", () => { el.dataset.touched = "1"; label(); });
     }
@@ -482,6 +494,38 @@ async function loadOutboundCard() {
       setTimeout(loadOutboundCard, 1500);
     });
   }
+}
+
+// Upload one agent's hand-run commission workbook: read it first and show
+// what was found, then save on OK (replacing that agent's manual history).
+async function importOutboundHistory(file) {
+  const data = await new Promise((ok, bad) => {
+    const rd = new FileReader();
+    rd.onload = () => ok(String(rd.result).split(",")[1] || "");
+    rd.onerror = bad;
+    rd.readAsDataURL(file);
+  }).catch(() => "");
+  const send = async (confirmIt) => {
+    const r = await fetch("/api/commissions/outbound/import", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ data, confirm: confirmIt }) });
+    return r.json().catch(() => ({ error: "upload failed" }));
+  };
+  const d = await send(false);
+  if (d.error) { toast(d.error, "err", 8000); return; }
+  const money = (n) => "$" + Number(n || 0).toLocaleString(undefined,
+    { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const lines = d.periods.map((p) => `  ${fmtMDY(p.start)} – ${fmtMDY(p.end)}: ${p.accounts} accounts, ` +
+    `${money(p.commission)}${p.bonus ? " + " + money(p.bonus) + " bonus" : ""} = ${money(p.total)}`);
+  const msg = `${d.agent}: ${d.periods.length} pay period(s) found\n\n${lines.join("\n")}` +
+    (d.problems.length ? "\n\nCheck: " + d.problems.join("; ") : "") +
+    (d.replaces ? `\n\nThis replaces the ${d.replaces.periods} period(s) uploaded for them before.` : "") +
+    "\n\nCard numbers and card holders' names are left out. Save it to their page?";
+  if (!confirm(msg)) return;
+  const s2 = await send(true);
+  if (s2.error || !s2.saved) { toast(s2.error || "save failed", "err", 8000); return; }
+  toast(`✓ ${d.agent}'s manual payroll history saved`, "ok", 4000);
+  loadOutboundCard();
 }
 
 /* ---------- the Lock & Run Payroll button ---------- */

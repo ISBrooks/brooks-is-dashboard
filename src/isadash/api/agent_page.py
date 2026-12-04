@@ -178,7 +178,9 @@ def api_my_tabs(request: Request, as_agent: str = ""):
     finally:
         conn.close()
     if not rows:
-        return {"agent": name, "tabs": list(auth.AGENT_TAB_KEYS), "login": False}
+        default = (auth.OUTBOUND_TAB_KEYS if name in _settings.outbound_agents
+                   else auth.ISA_TAB_KEYS)
+        return {"agent": name, "tabs": list(default), "login": False}
     have = set()
     for r in rows:
         have |= set(auth.clean_agent_tabs(json.loads(r["permissions"] or "[]")))
@@ -867,3 +869,109 @@ def api_my_payroll_lookup(request: Request, q: str = "", as_agent: str = ""):
         return {"error": "Lookup failed - try again in a minute."}
     finally:
         conn.close()
+
+
+# --------------- Agent page -> Outbound (the outbound team's one page) -------
+# The three outbound agents (Bruntwork) get one page: their metrics against
+# the OUTBOUND team only (with each teammate's row a click away), the Podium
+# counts they work by, and every payroll they've been paid — the hand-run
+# sheets before 2026-10-28 and the payroll app's runs after. Nothing about
+# inbound calls (conversion, quality, Genesys) applies to them.
+_OUTBOUND_SHOW_AFTER_DAYS = 2      # a run can be re-run for two days; then it shows
+
+
+def _outbound_me(request: Request, as_agent: str):
+    name = _my_agent(request, as_agent)
+    if not name:
+        return None, JSONResponse(_NO_AGENT, status_code=403)
+    if name not in _settings.outbound_agents:
+        return None, JSONResponse({"error": f"{name} isn't on the outbound team."},
+                                  status_code=403)
+    return name, None
+
+
+@app.get("/api/my/outbound/metrics")
+def api_my_outbound_metrics(request: Request, start_day: str = "", end_day: str = "",
+                            mode: str = "sold", as_agent: str = ""):
+    """The outbound agent's own row, the outbound team's pooled row, every
+    outbound teammate's row, and Podium counts for each."""
+    from datetime import date
+
+    from .. import mastermetric
+    name, err = _outbound_me(request, as_agent)
+    if err:
+        return err
+    if not _valid_range(start_day, end_day):
+        return JSONResponse({"error": "Pick a valid date range."}, status_code=400)
+    d = api_scorecard(start_day=start_day, end_day=end_day,
+                      mode="serviced" if mode == "serviced" else "sold")
+    team_names = list(_settings.outbound_agents)
+    rows = [dict(r) for r in d["rows"] if r["agent"] in team_names]
+    team = dict(d.get("outbound_team") or {}) or None
+    notes: list[str] = []
+    try:
+        conn = connect(_settings.db_path)
+        try:
+            everyone = [r[0] for r in conn.execute(
+                "SELECT genesys_name FROM agent_map WHERE scorecard = 1 "
+                "AND genesys_name IS NOT NULL")]
+            calls, convs, notes = mastermetric.podium_counts(
+                conn, _settings, date.fromisoformat(start_day), date.fromisoformat(end_day),
+                sorted(set(everyone) | set(team_names)))
+        finally:
+            conn.close()
+    except Exception:                       # noqa: BLE001 — Podium down: counts blank
+        logging.getLogger("isadash.podium").exception("outbound podium counts failed")
+        calls = convs = None
+    for r in rows:
+        made = None if calls is None else calls.get(r["agent"], 0)
+        talked = None if convs is None else convs.get(r["agent"], 0)
+        r.update(calls_made=made, conversations=talked,
+                 total_obs=None if made is None or talked is None else made + talked)
+    if team and rows:
+        # the team row is the average outbound agent
+        for k in ("calls_made", "conversations", "total_obs"):
+            vals = [r[k] for r in rows if r[k] is not None]
+            team[k] = round(sum(vals) / len(rows), 1) if len(vals) == len(rows) else None
+    return {"start": d["start"], "end": d["end"], "agent": name,
+            "rows": [r for r in rows if r["agent"] == name], "team": team,
+            "everyone": sorted(rows, key=lambda r: -(r.get("rev") or 0)),
+            "tiers": d["tiers"], "notes": notes, "updated": _data_updated()}
+
+
+@app.get("/api/my/outbound/payroll")
+def api_my_outbound_payroll(request: Request, as_agent: str = ""):
+    """Every payroll this outbound agent has been paid, newest first: the
+    payroll app's runs (once past their re-run window) and the hand-run
+    sheets before them. Card numbers and card holders are never included."""
+    from datetime import timedelta
+
+    from .. import outbound_pay
+    from .payroll import _outbound_dir, _outbound_runs
+    name, err = _outbound_me(request, as_agent)
+    if err:
+        return err
+    cutoff = (datetime.now() - timedelta(days=_OUTBOUND_SHOW_AFTER_DAYS)).strftime("%Y-%m-%d %H:%M:%S")
+    periods = []
+    for run in _outbound_runs():
+        if not run["has_file"] or (run["ran_at"] or "") > cutoff:
+            continue
+        try:
+            p = outbound_pay.app_period(_outbound_dir() / run["file"], name)
+        except Exception:                   # noqa: BLE001 — one bad workbook: skip it
+            logging.getLogger("isadash.commissions").exception("outbound workbook %s", run["file"])
+            continue
+        if p is None or not (p["lines"] or p["bonus"]):
+            continue
+        periods.append({"source": "app", "start": run["start"], "end": run["end"],
+                        "commission": p["commission"], "bonus": p["bonus"],
+                        "total": p["total"], "accounts": len(p["lines"]),
+                        "lines": p["lines"], "bonus_notes": p["bonus_notes"]})
+    conn = connect(_settings.db_path)
+    try:
+        periods += outbound_pay.manual_periods(conn, name)
+    finally:
+        conn.close()
+    periods.sort(key=lambda p: p["end"], reverse=True)
+    return {"agent": name, "periods": periods,
+            "paid_total": round(sum(p["total"] for p in periods), 2)}

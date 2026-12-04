@@ -389,8 +389,16 @@ ALL_KEYS = [k for _, items in PERMISSION_GROUPS for k, _ in items]
 AGENT_TABS: list[tuple[str, str]] = [("me.numbers", "My Numbers"),
                                      ("me.schedule", "Schedule (clock in/out, PTO, time off)"),
                                      ("me.renewal", "Renewal Calculator"),
-                                     ("me.payroll", "Payroll")]
+                                     ("me.payroll", "Payroll"),
+                                     # the outbound team's one-page view: their
+                                     # metrics vs the outbound team + their payroll
+                                     # (Dallin, 2026-12-04)
+                                     ("me.outbound", "Outbound page (metrics + payroll)")]
 AGENT_TAB_KEYS = [k for k, _ in AGENT_TABS]
+# what an inside-sales agent login gets by default; an outbound agent's login
+# gets OUTBOUND_TAB_KEYS instead
+ISA_TAB_KEYS = [k for k in AGENT_TAB_KEYS if k != "me.outbound"]
+OUTBOUND_TAB_KEYS = ["me.outbound"]
 # sub-tabs added after the agent logins existed, turned on for every agent
 # login once (the first start with them); unticking one afterwards sticks
 AGENT_TAB_ROLLOUTS = {"me.renewal": "Dallin, 2026-10-19: every agent gets the Renewal Calculator"}
@@ -448,7 +456,7 @@ def migrate_agent_tabs(conn: sqlite3.Connection) -> int:
         except ValueError:
             perms = []
         if not any(k in AGENT_TAB_KEYS for k in perms):
-            conn.execute("UPDATE users SET permissions = ? WHERE id = ?", (json.dumps(list(AGENT_TAB_KEYS)), r["id"]))
+            conn.execute("UPDATE users SET permissions = ? WHERE id = ?", (json.dumps(list(ISA_TAB_KEYS)), r["id"]))
             n += 1
     if n:
         conn.commit()
@@ -515,8 +523,8 @@ def save_user(conn: sqlite3.Connection, body: dict, by: str, actor: dict | None 
     agent = (body.get("agent") or "").strip() or None
     perms = clean_permissions(body.get("permissions"))
     if kind == "agent":
-        # agents hold only their page's sub-tabs; all three unless told otherwise
-        perms = clean_agent_tabs(body["agent_tabs"]) if "agent_tabs" in body else list(AGENT_TAB_KEYS)
+        # agents hold only their page's sub-tabs; the inside-sales ones unless told otherwise
+        perms = clean_agent_tabs(body["agent_tabs"]) if "agent_tabs" in body else list(ISA_TAB_KEYS)
         if not agent:
             return {"error": "Pick which agent this login belongs to."}
     else:

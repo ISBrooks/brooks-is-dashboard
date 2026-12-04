@@ -113,6 +113,7 @@ def api_users(request: Request) -> dict:
                 "groups": [{"name": g_, "items": [{"key": k, "label": lab} for k, lab in items]}
                            for g_, items in auth.PERMISSION_GROUPS],
                 "agent_tabs": [{"key": k, "label": lab} for k, lab in auth.AGENT_TABS],
+                "outbound_agents": list(_settings.outbound_agents),
                 "presets": auth.PRESETS,
                 "grantable": None if g is None else sorted(g),
                 "agents": sorted(agents)}

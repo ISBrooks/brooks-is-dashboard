@@ -50,7 +50,28 @@
       <button data-mesub="schedule">Schedule</button>
       <button data-mesub="renewal">Renewal Calculator</button>
       <button data-mesub="payroll">Payroll</button>
+      <button data-mesub="outbound">Outbound</button>
     </nav>
+
+    <!-- the outbound team's one page: metrics vs the outbound team, then payroll -->
+    <div id="mesub-outbound" class="mesubpanel">
+      <div id="ob-me-updated" class="me-updated"></div>
+      <div id="ob-me-counters" class="home-counters me-counters"></div>
+      <div class="panel-head">
+        <h2><span id="ob-me-title">My Numbers</span> <span class="sub">you vs the outbound team · excludes all upsells &amp; mosquito upsells</span></h2>
+        <div class="controls">
+          <span id="ob-me-mode" class="mode-toggle"></span>
+          <span id="ob-me-picker" class="controls"></span>
+        </div>
+      </div>
+      <div id="ob-me-table"></div>
+      <div id="ob-me-tiers"></div>
+      <div class="panel-head" style="margin-top:30px">
+        <h2>My Payroll <span class="sub">3% of contract value · newest first · click a payroll to open it</span></h2>
+      </div>
+      <div id="ob-pay-tiles" class="home-counters me-counters"></div>
+      <div id="ob-pay-list" class="ob-pay-list"></div>
+    </div>
 
     <div id="mesub-schedule" class="mesubpanel">
       <div class="me-top">
@@ -592,6 +613,11 @@
           <div class="dl-row">
             <select id="ob-runs"></select>
             <button class="year-btn" id="ob-dl">Download .xlsx</button>
+          </div>
+          <div class="ob-hist" id="ob-hist-row" hidden>
+            <div class="sub" id="ob-hist"></div>
+            <label class="year-btn ob-hist-pick">Upload a manual workbook…
+              <input type="file" id="ob-hist-file" accept=".xlsx" hidden></label>
           </div>
         </div>
         <div class="dl-card">

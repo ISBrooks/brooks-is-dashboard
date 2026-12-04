@@ -128,28 +128,15 @@ def _row(name, answered, missed, hours, talk_ms, talk_n, acw_ms, acw_n, convs, c
     }
 
 
-def build(conn, settings, start: date, end: date) -> dict:
-    today = datetime.now(timezone.utc).astimezone(PACIFIC).date()
-    agents = {r["genesys_name"]: r["genesys_user_id"] for r in conn.execute(
-        "SELECT genesys_name, genesys_user_id FROM agent_map "
-        "WHERE scorecard = 1 AND genesys_name IS NOT NULL")}
-
-    # hours per agent: frozen schedule / Homebase rows through Oct 25, then the
-    # time clock (rebuilt from punches on every read), outbound defaults
-    imp = hours_mod.import_sheet(conn, settings, list(agents))   # frozen: a no-op
-    hours, notes = hours_mod.hours_for(conn, settings, agents, start, end, today)
-    if imp.get("error"):
-        notes.append(f"Couldn't re-read the Homebase hours sheet just now ({imp['error']}); "
-                     "showing the last imported hours.")
-    if imp.get("unmatched"):
-        notes.append("On the hours sheet but not a tracked agent: " + ", ".join(imp["unmatched"]) + ".")
-
-    gen = genesys_by_user(settings, start, min(end, today))
-
-    # Podium: outbound calls made (live) + conversations messaged (collected
-    # by the morning sync for the day before — see podium.collect_conversations)
+def podium_counts(conn, settings, start: date, end: date, agents: list[str],
+                  today: date | None = None) -> tuple[dict | None, dict | None, list[str]]:
+    """Podium per agent for a Pacific day range: (calls made, conversations,
+    notes). Either dict is None when Podium couldn't be read. Shared by the
+    Master Metric and the outbound agents' page."""
+    today = today or datetime.now(timezone.utc).astimezone(PACIFIC).date()
     convs: dict[str, int] | None = None
     calls: dict[str, int] | None = None
+    notes: list[str] = []
     if podium.configured(settings):
         try:
             st = podium.sync(conn, settings)
@@ -207,6 +194,32 @@ def build(conn, settings, start: date, end: date) -> dict:
             log.exception("podium conversations failed")
             convs = None
             notes.append(f"Couldn't read Podium conversations ({type(e).__name__}).")
+
+    return calls, convs, notes
+
+
+def build(conn, settings, start: date, end: date) -> dict:
+    today = datetime.now(timezone.utc).astimezone(PACIFIC).date()
+    agents = {r["genesys_name"]: r["genesys_user_id"] for r in conn.execute(
+        "SELECT genesys_name, genesys_user_id FROM agent_map "
+        "WHERE scorecard = 1 AND genesys_name IS NOT NULL")}
+
+    # hours per agent: frozen schedule / Homebase rows through Oct 25, then the
+    # time clock (rebuilt from punches on every read), outbound defaults
+    imp = hours_mod.import_sheet(conn, settings, list(agents))   # frozen: a no-op
+    hours, notes = hours_mod.hours_for(conn, settings, agents, start, end, today)
+    if imp.get("error"):
+        notes.append(f"Couldn't re-read the Homebase hours sheet just now ({imp['error']}); "
+                     "showing the last imported hours.")
+    if imp.get("unmatched"):
+        notes.append("On the hours sheet but not a tracked agent: " + ", ".join(imp["unmatched"]) + ".")
+
+    gen = genesys_by_user(settings, start, min(end, today))
+
+    # Podium: outbound calls made (live) + conversations messaged (collected
+    # by the morning sync for the day before — see podium.collect_conversations)
+    calls, convs, pnotes = podium_counts(conn, settings, start, end, list(agents), today)
+    notes += pnotes
 
     rows = []
     tot = {"answered": 0, "missed": 0, "hours": 0.0, "talk_ms": 0, "talk_n": 0,

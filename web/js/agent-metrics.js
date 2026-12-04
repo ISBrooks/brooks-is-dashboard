@@ -584,12 +584,14 @@ function scFilterMenus(d) {
 
 const SC_TEAM = { open: false };     // agent page: is the team row expanded
 
-function renderScorecard(d, mode, tableSel = "#sc-table", tiersSel = "#sc-tiers") {
+// opts (agent pages only): cols = the columns to show instead of SC_COLS,
+// goalLabel = the label of the goal row, openHint = the team row's "see…" text
+function renderScorecard(d, mode, tableSel = "#sc-table", tiersSel = "#sc-tiers", opts = {}) {
   const tiers = d.tiers || {};
   const filtered = tableSel === "#sc-table";       // the managers' sheet
   if (filtered) { SC_FILTER.last = { d, mode }; scFilterMenus(d); }
   const SC_SHOWN = filtered
-    ? SC_COLS.filter((c) => c.key === "agent" || !SC_FILTER.colsOff.has(c.key)) : SC_COLS;
+    ? SC_COLS.filter((c) => c.key === "agent" || !SC_FILTER.colsOff.has(c.key)) : (opts.cols || SC_COLS);
   const rowsShown = filtered ? d.rows.filter((r) => !SC_FILTER.agentsOff.has(r.agent)) : d.rows;
   const wrap = document.createElement("div");
   wrap.className = "table-wrap";
@@ -656,7 +658,7 @@ function renderScorecard(d, mode, tableSel = "#sc-table", tiersSel = "#sc-tiers"
         if (cls) td.classList.add(...cls.split(" "));
         if (col.key === "agent" && canOpen) {
           td.classList.add("sc-team-toggle");
-          td.innerHTML = `<span class="caret">${SC_TEAM.open ? "▾" : "▸"}</span> ${d.teamRow.agent} <span class="sub">${SC_TEAM.open ? "hide" : "see everyone"}</span>`;
+          td.innerHTML = `<span class="caret">${SC_TEAM.open ? "▾" : "▸"}</span> ${d.teamRow.agent} <span class="sub">${SC_TEAM.open ? "hide" : (opts.openHint || "see everyone")}</span>`;
           td.title = SC_TEAM.open ? "Hide the individual rows" : "Show every agent's numbers for these dates";
         }
         tr.appendChild(td);
@@ -683,7 +685,7 @@ function renderScorecard(d, mode, tableSel = "#sc-table", tiersSel = "#sc-tiers"
       }
       // …followed by what to aim for and the floor, in the same columns
       for (const [cls, label, pick] of [
-        ["sc-goal", "Max Power Score / Goal", (col) => scGoal(col, tiers)],
+        ["sc-goal", opts.goalLabel || "Max Power Score / Goal", (col) => scGoal(col, tiers)],
         ["sc-minrow", "Minimum", (col) => (tiers[col.key] || {}).min ?? null]]) {
         const r2 = document.createElement("tr"); r2.className = cls;
         for (const col of SC_SHOWN) {
