@@ -242,3 +242,30 @@ def test_an_app_run_workbook_is_read_per_agent(tmp_path):
     assert robin["lines"][1]["note"] == "Outbound split"
     assert outbound_pay.app_period(path, "Sam Hill")["total"] == 21.0
     assert outbound_pay.app_period(path, "Nobody Here") is None
+
+
+def test_a_login_spelled_differently_from_the_payroll_still_finds_its_pay(tmp_path):
+    """FieldRoutes and the payroll roster say 'Micah Guzman'; the login says
+    'Micah De Guzman'. Both the uploaded history and the run sheet must be found."""
+    conn = sqlite3.connect(tmp_path / "t.sqlite")
+    conn.row_factory = sqlite3.Row
+    plan = outbound_pay.plan_import(_workbook_bytes(
+        [("831-929", "Micah Guzman", [(9001, 100.0, "2026-09-01")], ())]),
+        ["Micah Guzman", "Seyj Dungao"], {})
+    assert plan["agent"] == "Micah Guzman"
+    outbound_pay.save_import(conn, plan, "test")
+    assert len(outbound_pay.manual_periods(conn, "Micah De Guzman")) == 1
+    assert outbound_pay.manual_periods(conn, "Seyj Dungao") == []
+
+    wb = Workbook()
+    wb.active.title = "Summary"
+    ws = wb.create_sheet("Micah Guzman")
+    ws["A1"] = "Sold Subscriptions — Micah Guzman"
+    for j, h in enumerate(HEAD, 1):
+        ws.cell(row=5, column=j, value=h)
+    ws.cell(row=6, column=1, value=9002)
+    ws.cell(row=6, column=15, value=500.0)
+    path = tmp_path / "run.xlsx"
+    wb.save(path)
+    assert outbound_pay.app_period(path, "Micah De Guzman")["commission"] == 15.0
+    assert outbound_pay.app_period(path, "Seyj Dungao") is None

@@ -302,7 +302,12 @@ def match_agent(name: str, agents: list[str]) -> str | None:
 
 
 def manual_periods(conn, agent: str) -> list[dict]:
+    """An agent's uploaded history. It was saved under the payroll roster's
+    spelling of their name ('Micah Guzman'), which can differ from their
+    login's ('Micah De Guzman')."""
     ensure(conn)
+    stored = [r[0] for r in conn.execute("SELECT DISTINCT agent FROM outbound_hist_period")]
+    agent = match_agent(agent, stored) or agent
     out = []
     for p in conn.execute(
             "SELECT * FROM outbound_hist_period WHERE agent = ? ORDER BY end_date DESC",
@@ -341,10 +346,13 @@ def app_period(path, agent: str) -> dict | None:
             # the engine names each sheet after the agent (A1 says so too)
             who = str(ws["A1"].value or "")
             who = who.split("—", 1)[1].strip() if "—" in who else ws.title
-            sheets[norm(who)] = p
+            sheets[who] = p
         _WB_CACHE[key] = (mtime, sheets)
         hit = _WB_CACHE[key]
-    p = hit[1].get(norm(agent))
+    # the engine names sheets with the payroll roster's spelling ('Micah
+    # Guzman'); the page asks with the login's ('Micah De Guzman')
+    who = match_agent(agent, list(hit[1]))
+    p = hit[1].get(who) if who else None
     if p is None:
         return None
     # a formula total has no cached value: commission + bonuses
