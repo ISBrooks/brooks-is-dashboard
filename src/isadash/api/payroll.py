@@ -758,10 +758,11 @@ def api_commissions_d2d_xlsx(year: str):
 # the same brain that processes the Google Form, minus all the free-text
 # parsing. Nothing books without that verification step.
 _INTAKE_TYPES = ("split", "outbound", "rescue", "upsell", "tech_upsell",
-                 "outbound_save", "outbound_bonus")
+                 "outbound_save", "outbound_pair", "outbound_bonus")
 # paid by the monthly outbound payroll, not the ISA engine (RULES §15): they
-# name only the outbound agent, never an ISA rep
-_OUTBOUND_TYPES = ("outbound_save", "outbound_bonus")
+# name only outbound agents, never an ISA rep. outbound_pair = Outbound Split
+# with "Two outbound agents" ticked: one sale shared, 1.5% each.
+_OUTBOUND_TYPES = ("outbound_save", "outbound_pair", "outbound_bonus")
 
 
 _INTAKE_DDL = """CREATE TABLE IF NOT EXISTS intake_queue (
@@ -995,7 +996,12 @@ def api_commissions_intake(body: dict, request: Request) -> dict:
     elif not acct.isdigit():
         return {"error": "account # must be the numeric PestRoutes account number"}
     inbound, outbound = _intake_roster()
-    if typ in _OUTBOUND_TYPES:
+    if typ == "outbound_pair":
+        if a1 not in outbound or a2 not in outbound:
+            return {"error": "pick both outbound agents from the roster dropdowns"}
+        if a1 == a2:
+            return {"error": "pick two different outbound agents"}
+    elif typ in _OUTBOUND_TYPES:
         a1 = ""
         if a2 not in outbound:
             return {"error": "pick the outbound agent from the roster dropdown"}
@@ -1248,7 +1254,7 @@ def _outbound_run_status() -> dict:
 
 
 def _outbound_pending() -> dict:
-    """Booked Outbound Saves / Bonuses no run has paid yet."""
+    """Booked outbound saves / two-agent splits / bonuses no run has paid yet."""
     import sqlite3 as _sq
     conn = _comm_db()
     if conn is None:
@@ -1256,10 +1262,12 @@ def _outbound_pending() -> dict:
     try:
         paid = {r[0] for r in conn.execute(
             "SELECT ref FROM outbound_paid WHERE ref LIKE 'intake:%'")}
-        out = {"outbound_save": 0, "outbound_bonus": 0, "bonus_total": 0.0}
+        out = {"outbound_save": 0, "outbound_pair": 0, "outbound_bonus": 0,
+               "bonus_total": 0.0}
         for qid, typ, amt in conn.execute(
                 "SELECT id, type, acv FROM intake_queue WHERE type IN "
-                "('outbound_save','outbound_bonus') AND status LIKE 'BOOKED%'"):
+                "('outbound_save','outbound_pair','outbound_bonus') "
+                "AND status LIKE 'BOOKED%'"):
             if f"intake:{qid}" in paid:
                 continue
             out[typ] += 1

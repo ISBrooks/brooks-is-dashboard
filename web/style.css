@@ -1099,6 +1099,10 @@ tr.sc-minrow td:first-child { color: #b23b2e; }
   background: var(--card); color: var(--ink); font: inherit; font-size: 13px;
 }
 .aj-row { display: flex; gap: 8px; }
+.aj-check { display: flex; align-items: center; gap: 8px; margin: -4px 0 12px;
+  font-size: 13px; color: var(--ink); cursor: pointer; }
+.aj-check[hidden] { display: none; }
+.aj-check input { margin: 0; }
 .aj-row input { flex: 1; }
 .aj-submit { align-self: flex-start; margin-top: 4px; }
 #aj-result p { margin: 10px 0 0; font-size: 13px; }

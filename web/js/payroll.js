@@ -37,13 +37,24 @@ const AJ_FIELDS = {
                 ["acv", "ACV change $", "number"]],
   // RULES §15: paid on the monthly outbound team payroll, not the ISA engine
   outbound_save: [["agent2", "Outbound agent (paid 3% of the contract value)", "outbound"]],
+  // Outbound Split with "Two outbound agents" ticked: one sale, 1.5% each
+  outbound_pair: [["agent1", "Outbound agent 1", "outbound"],
+                  ["agent2", "Outbound agent 2", "outbound"]],
   outbound_bonus: [["agent2", "Outbound agent", "outbound"],
                    ["acv", "Bonus $", "number"]],
 };
 const AJ_LABEL = { split: "Inside Sales Split", outbound: "Outbound Split",
                    rescue: "Door-to-Door Save", upsell: "Upsell",
-                   tech_upsell: "Tech Referral Upsell", outbound_save: "Outbound Save",
+                   tech_upsell: "Tech Referral Upsell",
+                   outbound_save: "Outbound Door-to-Door Save",
+                   outbound_pair: "Outbound Split (two outbound)",
                    outbound_bonus: "Outbound Bonus" };
+
+// the type actually submitted: Outbound Split + "Two outbound agents" = outbound_pair
+function ajType() {
+  const typ = $("#aj-type").value;
+  return typ === "outbound" && $("#aj-pair").checked ? "outbound_pair" : typ;
+}
 
 async function initAdjust() {
   if (!AJ.meta) {
@@ -60,7 +71,8 @@ async function initAdjust() {
   const typeSel = $("#aj-type");
   if (!typeSel.dataset.bound) {
     typeSel.dataset.bound = "1";
-    typeSel.addEventListener("change", renderAjFields);
+    typeSel.addEventListener("change", () => { $("#aj-pair").checked = false; renderAjFields(); });
+    $("#aj-pair").addEventListener("change", renderAjFields);
     $("#aj-check").addEventListener("click", ajCheckAccount);
     $("#aj-acct").addEventListener("keydown", (e) => {
       if (e.key === "Enter") { e.preventDefault(); ajCheckAccount(); }
@@ -87,7 +99,8 @@ function ajSelect(id, options, placeholder) {
 }
 
 function renderAjFields() {
-  const typ = $("#aj-type").value;
+  $("#aj-pair-row").hidden = $("#aj-type").value !== "outbound";
+  const typ = ajType();
   const box = $("#aj-fields");
   box.replaceChildren(...AJ_FIELDS[typ].map(([key, label, kind]) => {
     const wrap = document.createElement("div");
@@ -140,13 +153,14 @@ async function ajCheckAccount() {
   for (const s of AJ.subs) {
     subSel.appendChild(new Option(
       `${s.sub_id} — ${s.service_type || "?"} $${Math.round(s.cv || 0)} ` +
-      `(${s.active ? "active" : "cancelled"}, sold ${s.sold}${s.rep ? " by " + s.rep : ""})`,
+      `(${s.active ? "active" : "cancelled"}, sold ${s.sold}` +
+      `${s.rep || s.seller ? " by " + (s.rep || s.seller) : ""})`,
       s.sub_id));
   }
   if (!d.customer && !AJ.subs.length) {
     out.innerHTML = `<p class="aj-hold">Account ${esc(acct)} isn't in the engine database —
-      not ISA-sold or newer than the last sync. An <b>Upsell</b> or <b>Outbound Save</b>
-      looks it up live in FieldRoutes; anything else holds until the next sync.</p>`;
+      not ISA-sold or newer than the last sync. An <b>Upsell</b> or an outbound
+      adjustment looks it up live in FieldRoutes; anything else holds until the next sync.</p>`;
     return;
   }
   const c = d.customer || {};
@@ -171,7 +185,7 @@ async function ajCheckAccount() {
 }
 
 async function ajSubmit() {
-  const typ = $("#aj-type").value;
+  const typ = ajType();
   const body = { type: typ, account: $("#aj-acct").value.trim(),
                  sub_id: $("#aj-sub").value, note: $("#aj-note").value.trim() };
   for (const [key] of AJ_FIELDS[typ]) {
@@ -424,7 +438,8 @@ async function loadOutboundCard() {
       lines.push("No outbound payroll run here yet — the manual sheets paid through 10/27/2026.");
     }
     const p = d.pending || {};
-    const waiting = [p.outbound_save ? `${p.outbound_save} Outbound Save(s)` : "",
+    const waiting = [p.outbound_save ? `${p.outbound_save} door-to-door save(s)` : "",
+                     p.outbound_pair ? `${p.outbound_pair} two-agent split(s)` : "",
                      p.outbound_bonus ? `${p.outbound_bonus} bonus(es), ${money(p.bonus_total)}` : ""]
       .filter(Boolean);
     if (waiting.length) lines.push("Submitted for the next run: " + waiting.join(" · "));
