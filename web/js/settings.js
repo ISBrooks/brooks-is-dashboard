@@ -722,9 +722,9 @@ function buildTierEditor() {
   return box;
 }
 
-// The Power Score editor works on a draft copy (PSE) of the saved rules: three
-// lists — points earned (a ladder per metric), penalties, rank bonuses — each
-// with add / remove. Any IS #'s metric can be used anywhere. Save sends v2.
+// The Power Score editor works on a draft copy (PSE) of the saved rules: one
+// card per metric (a points ladder on top, penalty lines under it) and a
+// separate list of rank bonuses, each with add / remove. Save sends v3.
 let PSE = null;
 
 function psEditorRerender() {
@@ -740,10 +740,30 @@ function psUnit(k) {
 // metrics used by more than one rule (each would show as its own column)
 function psDupes(cfg) {
   const seen = new Set(), dup = new Set();
-  for (const g of ["points", "penalties", "bonuses"]) {
+  for (const g of ["metrics", "bonuses"]) {
     for (const x of cfg[g] || []) { if (seen.has(x.metric)) dup.add(x.metric); seen.add(x.metric); }
   }
   return [...dup];
+}
+
+// a metric rule's problem, or null: penalty points must be negative, and every
+// penalty line must sit at or past the bottom of the ladder (no number can
+// both earn points and take a penalty). Same check as the server's.
+function psRuleProblem(rule) {
+  const ok = (v) => v != null && Number.isFinite(v);
+  const scale = (rule.scale || []).filter((x) => ok(x[0]) && ok(x[1]));
+  const pens = (rule.penalties || []).filter((x) => ok(x[0]) && ok(x[1]));
+  const label = psLabel(rule.metric), lower = psMetric(rule.metric).lowerBetter;
+  if (pens.some((x) => x[1] > 0)) return `${label}: penalty points must be negative (e.g. -2)`;
+  if (!scale.length || !pens.length) return null;
+  const ts = scale.map((x) => x[0]), ps = pens.map((x) => x[0]);
+  const bottom = lower ? Math.max(...ts) : Math.min(...ts);
+  const worst = lower ? Math.min(...ps) : Math.max(...ps);
+  if (lower ? worst < bottom : worst > bottom) {
+    return `${label}: the penalty line ${worst} is ${lower ? "below" : "above"} the bottom of the points scale (${bottom}), ` +
+      `so a rep could earn points and take a penalty at once — move it to ${bottom} or ${lower ? "higher" : "lower"}`;
+  }
+  return null;
 }
 
 function psMetricSelect(val, onChange, taken = new Set()) {
@@ -760,17 +780,19 @@ function psMetricSelect(val, onChange, taken = new Set()) {
 
 function buildPowerEditor() {
   if (!PSE) PSE = JSON.parse(JSON.stringify(psCfg()));
-  for (const g of ["points", "penalties", "bonuses"]) PSE[g] = PSE[g] || [];
+  for (const g of ["metrics", "bonuses"]) PSE[g] = PSE[g] || [];
   const box = document.createElement("div");
   box.className = "cfg-block"; box.id = "ps-editor";
   const h = document.createElement("h3");
-  h.innerHTML = "Power Score Weights <span class='sub'>points earned, penalties and bonuses that add up to the Power Score — add or remove any IS #'s metric</span>";
-  h.appendChild(infoIcon("Each metric can be used in only one rule, so it shows as one column on the Power Score. " +
-    "For points plus a penalty on the same metric, use a points ladder and give its last row negative points " +
-    "(e.g. at least 75 → 0, at least 0 → -2)."));
+  h.innerHTML = "Power Score Weights <span class='sub'>points, penalties and rank bonuses that add up to the Power Score — add or remove any IS #'s metric</span>";
+  h.appendChild(infoIcon("Each metric has one card, so it shows as one column on the Power Score. " +
+    "Points: the best line a rep clears pays. Penalties: if a rep is under a penalty line they take its points " +
+    "(with more than one line, the deepest one they fall under applies). Anyone between the bottom of the " +
+    "points and the top penalty line gets 0. Penalty lines must sit at or under the bottom points line " +
+    "(above it for lower-is-better metrics like Avg ACW). Rank bonuses pay the top reps by a metric " +
+    "and can't share a metric with a card."));
   box.appendChild(h);
-  const allRules = () => [...PSE.points, ...PSE.penalties, ...PSE.bonuses];
-  const taken = new Set(allRules().map((x) => x.metric));
+  const taken = new Set([...PSE.metrics, ...PSE.bonuses].map((x) => x.metric));
   const dupes = psDupes(PSE);
   if (dupes.length) {
     const w = document.createElement("div"); w.className = "cfg-warn";
@@ -789,94 +811,96 @@ function buildPowerEditor() {
   const unused = () => psMetricKeys().find((k) => !taken.has(k)) || null;
   const full = () => { toast("Every metric already has a rule — remove one first", "err", 4000); };
 
-  // 1) points earned
+  // 1) one card per metric: points ladder, then penalty lines
   const lab1 = document.createElement("div"); lab1.className = "cfg-group-label";
-  lab1.textContent = "Points earned — the best threshold a rep clears wins";
+  lab1.textContent = "Metrics — points for clearing a line, penalties for falling under one";
   box.appendChild(lab1);
   const grid = document.createElement("div"); grid.className = "cfg-ps-grid";
-  PSE.points.forEach((p, i) => {
+  PSE.metrics.forEach((p, i) => {
+    p.scale = p.scale || []; p.penalties = p.penalties || [];
     const lower = psMetric(p.metric).lowerBetter, unit = psUnit(p.metric);
-    const card = document.createElement("div"); card.className = "cfg-card cfg-ps-card" + (dupes.includes(p.metric) ? " cfg-dup" : "");
+    const problem = psRuleProblem(p);
+    const card = document.createElement("div");
+    card.className = "cfg-card cfg-ps-card" + (dupes.includes(p.metric) || problem ? " cfg-dup" : "");
     const head = document.createElement("div"); head.className = "cfg-ps-head";
     head.append(psMetricSelect(p.metric, (v) => { p.metric = v; psEditorRerender(); }, taken),
-      xBtn("Remove this metric from points earned", () => { PSE.points.splice(i, 1); psEditorRerender(); }));
+      xBtn("Remove this metric from the Power Score", () => { PSE.metrics.splice(i, 1); psEditorRerender(); }));
     card.appendChild(head);
     const tbl = document.createElement("table"); tbl.className = "cfg-table";
-    tbl.innerHTML = `<thead><tr><th>${lower ? "At most" : "At least"} ${unit}</th><th>Points</th><th></th></tr></thead>`;
     const tb = document.createElement("tbody");
-    p.scale = p.scale && p.scale.length ? p.scale : [[null, null]];
-    p.scale.forEach((pair, r) => {
-      const tr = document.createElement("tr");
+    const section = (title) => {
+      const tr = document.createElement("tr"); tr.className = "cfg-ps-sec";
+      const td = document.createElement("td"); td.colSpan = 3; td.textContent = title;
+      tr.appendChild(td); tb.appendChild(tr);
+    };
+    const rows = (list, ph, cls) => list.forEach((pair, r) => {
+      const tr = document.createElement("tr"); if (cls) tr.className = cls;
       const a = document.createElement("td"); a.appendChild(num(pair[0], (v) => { pair[0] = v; }));
-      const b = document.createElement("td"); b.appendChild(num(pair[1], (v) => { pair[1] = v; }));
-      const x = document.createElement("td"); x.appendChild(xBtn("Remove this row", () => { p.scale.splice(r, 1); psEditorRerender(); }));
+      const b = document.createElement("td"); b.appendChild(num(pair[1], (v) => { pair[1] = v; }, ph));
+      const x = document.createElement("td"); x.appendChild(xBtn("Remove this row", () => { list.splice(r, 1); psEditorRerender(); }));
       tr.append(a, b, x); tb.appendChild(tr);
     });
+    section(`Points — ${lower ? "at most" : "at least"} ${unit}`.trim());
+    rows(p.scale, "pts");
+    if (!p.scale.length) { section("(no points — penalty only)"); tb.lastChild.classList.add("cfg-ps-none"); }
+    section(`Penalties — ${lower ? "above" : "below"} ${unit}`.trim());
+    rows(p.penalties, "-2", "cfg-ps-penrow");
+    if (!p.penalties.length) { section("(none)"); tb.lastChild.classList.add("cfg-ps-none"); }
     tbl.appendChild(tb); card.appendChild(tbl);
-    card.appendChild(addBtn("+ row", () => { p.scale.push([null, null]); psEditorRerender(); }));
+    const btns = document.createElement("div"); btns.className = "cfg-ps-btns";
+    btns.append(addBtn("+ points row", () => { p.scale.push([null, null]); psEditorRerender(); }),
+      addBtn("+ penalty row", () => { p.penalties.push([null, -2]); psEditorRerender(); }));
+    card.appendChild(btns);
+    if (problem) { const w = document.createElement("div"); w.className = "cfg-ps-err"; w.textContent = problem; card.appendChild(w); }
     grid.appendChild(card);
   });
   grid.appendChild(addBtn("+ Add a metric", () => {
     const m = unused(); if (!m) { full(); return; }
-    PSE.points.push({ metric: m, scale: [[null, null]] }); psEditorRerender();
+    PSE.metrics.push({ metric: m, scale: [[null, null]], penalties: [] }); psEditorRerender();
   }));
   box.appendChild(grid);
 
-  // 2) penalties  3) bonuses
+  // 2) rank bonuses
   const lab2 = document.createElement("div"); lab2.className = "cfg-group-label";
-  lab2.textContent = "Penalties and bonuses";
+  lab2.textContent = "Rank bonuses — points for the top reps by a metric";
   box.appendChild(lab2);
   const extra = document.createElement("div"); extra.className = "cfg-rules";
-  const card = (title, metric, onRemove, ...parts) => {
-    const d = document.createElement("div"); d.className = "cfg-card cfg-rule" + (dupes.includes(metric) ? " cfg-dup" : "");
-    const top = document.createElement("div"); top.className = "cfg-ps-head";
-    const b = document.createElement("b"); b.textContent = title;
-    top.append(b, xBtn("Remove", onRemove));
-    const line = document.createElement("div"); line.className = "cfg-rule-line"; line.append(...parts);
-    d.append(top, line); return d;
-  };
-  PSE.penalties.forEach((p, i) => {
-    const lower = psMetric(p.metric).lowerBetter, unit = psUnit(p.metric);
-    extra.appendChild(card("Penalty", p.metric, () => { PSE.penalties.splice(i, 1); psEditorRerender(); },
-      num(p.penalty, (v) => { p.penalty = v; }, "-2"), " points if ",
-      psMetricSelect(p.metric, (v) => { p.metric = v; psEditorRerender(); }, taken),
-      lower ? " is above " : " is below ", num(p.threshold, (v) => { p.threshold = v; }), unit ? " " + unit : ""));
-  });
   PSE.bonuses.forEach((bn, i) => {
+    const d = document.createElement("div"); d.className = "cfg-card cfg-rule" + (dupes.includes(bn.metric) ? " cfg-dup" : "");
+    const top = document.createElement("div"); top.className = "cfg-ps-head";
+    const t = document.createElement("b"); t.textContent = "Rank bonus";
+    top.append(t, xBtn("Remove", () => { PSE.bonuses.splice(i, 1); psEditorRerender(); }));
     const pts = document.createElement("input"); pts.type = "text"; pts.className = "cfg-num cfg-wide";
     pts.value = (bn.points || []).join(", "); pts.placeholder = "3, 2, 1";
     pts.addEventListener("input", () => {
       bn.points = pts.value.split(/[\s,;]+/).map(parseFloat).filter((n) => Number.isFinite(n) && n >= 0);
     });
     const note = document.createElement("span"); note.className = "sub"; note.textContent = "comma-separated, by rank; everyone else gets 0";
-    extra.appendChild(card("Rank bonus", bn.metric, () => { PSE.bonuses.splice(i, 1); psEditorRerender(); },
-      "Points for 1st, 2nd, 3rd… in ", psMetricSelect(bn.metric, (v) => { bn.metric = v; psEditorRerender(); }, taken), " : ",
-      pts, document.createElement("br"), note));
+    const line = document.createElement("div"); line.className = "cfg-rule-line";
+    line.append("Points for 1st, 2nd, 3rd… in ", psMetricSelect(bn.metric, (v) => { bn.metric = v; psEditorRerender(); }, taken), " : ",
+      pts, document.createElement("br"), note);
+    d.append(top, line); extra.appendChild(d);
   });
-  const adds = document.createElement("div"); adds.className = "cfg-adds";
-  adds.append(addBtn("+ Add a penalty", () => {
-    const m = unused(); if (!m) { full(); return; }
-    PSE.penalties.push({ metric: m, threshold: null, penalty: -2 }); psEditorRerender();
-  }),
-    addBtn("+ Add a rank bonus", () => {
-      const m = taken.has("rev") ? unused() : "rev"; if (!m) { full(); return; }
-      PSE.bonuses.push({ metric: m, points: [3, 2, 1] }); psEditorRerender();
-    }));
-  extra.appendChild(adds);
+  extra.appendChild(addBtn("+ Add a rank bonus", () => {
+    const m = taken.has("rev") ? unused() : "rev"; if (!m) { full(); return; }
+    PSE.bonuses.push({ metric: m, points: [3, 2, 1] }); psEditorRerender();
+  }));
   box.appendChild(extra);
 
   const bar = document.createElement("div"); bar.className = "cfg-actions";
   const saveBtn = cfgBtn("Save power score", true, async () => {
     const ok = (v) => v != null && Number.isFinite(v);
+    const pairs = (l) => (l || []).filter((x) => ok(x[0]) && ok(x[1]));
     const power = {
-      version: 2,
-      points: PSE.points.map((p) => ({ metric: p.metric, scale: (p.scale || []).filter((x) => ok(x[0]) && ok(x[1])) }))
-        .filter((p) => p.scale.length),
-      penalties: PSE.penalties.filter((p) => ok(p.threshold) && ok(p.penalty)),
+      version: 3,
+      metrics: PSE.metrics.map((p) => ({ metric: p.metric, scale: pairs(p.scale), penalties: pairs(p.penalties) }))
+        .filter((p) => p.scale.length || p.penalties.length),
       bonuses: PSE.bonuses.filter((b) => (b.points || []).length),
     };
     const d = psDupes(power);
     if (d.length) { toast(`${d.map(psLabel).join(", ")} is in more than one rule — remove the extra one first`, "err", 6000); return; }
+    const bad = power.metrics.map(psRuleProblem).filter(Boolean);
+    if (bad.length) { psEditorRerender(); toast(bad[0], "err", 8000); return; }
     await saveConfig({ power_score: power }, saveBtn);
   });
   bar.append(saveBtn, cfgBtn("Reset to defaults", false, () => {

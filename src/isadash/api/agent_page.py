@@ -457,7 +457,7 @@ def api_my_power(request: Request, period: str = "current", as_agent: str = "",
         ps = _load_config(conn)["power_score"]
     finally:
         conn.close()
-    used = {x["metric"] for g in ("points", "penalties", "bonuses") for x in ps.get(g, [])}
+    used = {x["metric"] for g in ("metrics", "bonuses") for x in ps.get(g, [])}
     calls = mm = None
     if used & set(_PS_CALL_KEYS):
         try:

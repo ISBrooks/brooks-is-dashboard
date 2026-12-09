@@ -1579,6 +1579,14 @@ tr.sc-all.sc-you td:first-child { color: var(--accent); }
 .cfg-ps-card .cfg-add { margin-top: 6px; padding: 3px 10px; font-size: 12px; }
 .cfg-rule-line { display: flex; align-items: center; flex-wrap: wrap; gap: 4px; }
 .cfg-adds { display: flex; gap: 8px; flex-wrap: wrap; align-items: flex-start; }
+/* v3 (2026-12-09): one card per metric, points on top and penalties under */
+.cfg-card table.cfg-table tr.cfg-ps-sec td { font-size: 11px; font-weight: 700; color: var(--muted);
+  text-transform: uppercase; letter-spacing: .04em; padding-top: 8px; }
+.cfg-card table.cfg-table tr.cfg-ps-sec.cfg-ps-none td { text-transform: none; font-weight: 400; font-style: italic; padding-top: 0; }
+.cfg-card table.cfg-table tr.cfg-ps-penrow td input { color: #b23b2e; }
+.cfg-ps-btns { display: flex; gap: 6px; flex-wrap: wrap; }
+.cfg-ps-err { margin-top: 6px; max-width: 240px; font-size: 12px; color: #9b1c1c; }
+.ps-scale tr.ps-pen td { color: #b23b2e; }
 
 /* ---------- IS #'s Team average footer row ---------- */
 #sc-table tfoot tr:not(.sc-gap) td { padding-top: 4px; padding-bottom: 4px; line-height: 17px; }   /* exactly 26px tall so the pinned rows stack without overlap */

@@ -21,20 +21,18 @@ function showAgentSub(sub) {
 /* ---------- power score ---------- */
 // Weights come from /api/config (editable in Settings). These defaults are the
 // fallback until that fetch lands, and the shape the editor writes back.
-// Rules come from /api/config (editable in Settings). v2 shape: points earned
-// (a ladder per metric), penalties and rank bonuses, each on any IS #'s metric.
+// Rules come from /api/config (editable in Settings). v3 shape: one rule per
+// metric with a points ladder and/or penalty lines, plus rank bonuses.
 const PS_DEFAULT = {
-  version: 2,
-  points: [
-    { metric: "conversion_pct", scale: [[75, 8], [70, 6], [66, 4], [63, 2], [55, 1]] },
-    { metric: "acv", scale: [[760, 5], [740, 4], [720, 3], [700, 2], [675, 1]] },
-    { metric: "multi_total_pct", scale: [[70, 5], [65, 4], [60, 3], [57.5, 2], [53.75, 1]] },
-    { metric: "apay_pct", scale: [[95, 5], [90, 4], [88, 3], [85, 2], [80, 1]] },
-  ],
-  penalties: [
-    { metric: "quality_score", threshold: 67, penalty: -2 },
-    { metric: "multi24_pct", threshold: 15, penalty: -2 },
-    { metric: "monthly_pct", threshold: 60, penalty: -2 },
+  version: 3,
+  metrics: [
+    { metric: "conversion_pct", scale: [[75, 8], [70, 6], [66, 4], [63, 2], [55, 1]], penalties: [] },
+    { metric: "acv", scale: [[760, 5], [740, 4], [720, 3], [700, 2], [675, 1]], penalties: [] },
+    { metric: "multi_total_pct", scale: [[70, 5], [65, 4], [60, 3], [57.5, 2], [53.75, 1]], penalties: [] },
+    { metric: "apay_pct", scale: [[95, 5], [90, 4], [88, 3], [85, 2], [80, 1]], penalties: [] },
+    { metric: "quality_score", scale: [], penalties: [[67, -2]] },
+    { metric: "multi24_pct", scale: [], penalties: [[15, -2]] },
+    { metric: "monthly_pct", scale: [], penalties: [[60, -2]] },
   ],
   bonuses: [{ metric: "rev", points: [3, 2, 1] }],
 };
@@ -44,7 +42,7 @@ let PS_LAST = null;   // the last rendered Power Score (range, mode, rows, colum
 
 const CONFIG = { power_score: PS_DEFAULT, scorecard_tiers: null };
 
-function psCfg() { const c = CONFIG.power_score; return (c && c.version === 2) ? c : PS_DEFAULT; }
+function psCfg() { const c = CONFIG.power_score; return (c && c.version === 3) ? c : PS_DEFAULT; }
 
 const PS_LOWER = new Set(["avg_acw_s", "calls_missed"]);       // lower is better: "at most" / penalty "above"
 
@@ -62,7 +60,7 @@ function psMetricKeys() { return SC_COLS.filter((c) => c.key !== "agent").map((c
 // every metric a rule uses — the Power Score tab fetches the slow feeds (calls, MM) only when needed
 function psNeeds() {
   const cfg = psCfg();
-  return new Set(["points", "penalties", "bonuses"].flatMap((g) => (cfg[g] || []).map((x) => x.metric)));
+  return new Set(["metrics", "bonuses"].flatMap((g) => (cfg[g] || []).map((x) => x.metric)));
 }
 
 function psThr(key, v) {
@@ -89,6 +87,17 @@ function scaleScore(scale, v, lower) {
   return 0;
 }
 
+// one metric rule: its ladder pays, else the deepest penalty line the rep
+// falls under (lines arrive deepest-first); no data -> 0 (no penalty)
+function metricScore(rule, v) {
+  if (v == null) return 0;
+  const lower = psMetric(rule.metric).lowerBetter;
+  const earned = scaleScore(rule.scale || [], v, lower);
+  if (earned) return earned;
+  for (const [t, p] of rule.penalties || []) if (lower ? v > t : v < t) return p;
+  return 0;
+}
+
 function computePowerScores(rows) {
   const cfg = psCfg();
   // rank bonuses: 1st gets points[0], 2nd points[1]…; ties share the higher rank;
@@ -101,12 +110,8 @@ function computePowerScores(rows) {
   });
   return rows.map((r) => {
     const s = {};
-    (cfg.points || []).forEach((p, i) => { s["p" + i] = scaleScore(p.scale, psRound(p.metric, r[p.metric]), psMetric(p.metric).lowerBetter); });
-    (cfg.penalties || []).forEach((p, i) => {
-      const v = psRound(p.metric, r[p.metric]), lower = psMetric(p.metric).lowerBetter;
-      // no data (unmapped rep, no graded calls, no recurring subs) -> no penalty
-      s["n" + i] = (v != null && (lower ? v > p.threshold : v < p.threshold)) ? p.penalty : 0;
-    });
+    // no data (unmapped rep, no graded calls, no recurring subs) -> 0, no penalty
+    (cfg.metrics || []).forEach((m, i) => { s["p" + i] = metricScore(m, psRound(m.metric, r[m.metric])); });
     bonusFns.forEach((f, i) => { s["b" + i] = f(r[cfg.bonuses[i].metric]); });
     s.total = Object.values(s).reduce((a, b) => a + b, 0);
     return { ...r, s };
@@ -163,10 +168,9 @@ function renderPowerScore(d, mode, tableSel = "#ps-table", scalesSel = "#ps-scal
   const eligible = d.rows.filter((r) => r.powerscore);
   const rows = computePowerScores(eligible);
   const cfg = psCfg();
-  // metric columns (value + score pairs), one per rule: points, then penalties, then bonuses
+  // metric columns (value + score pairs), one per rule: metrics, then bonuses
   const METS = [
-    ...(cfg.points || []).map((p, i) => [p.metric, "p" + i, psLabel(p.metric), psMetric(p.metric).fmt]),
-    ...(cfg.penalties || []).map((p, i) => [p.metric, "n" + i, psLabel(p.metric), psMetric(p.metric).fmt]),
+    ...(cfg.metrics || []).map((p, i) => [p.metric, "p" + i, psLabel(p.metric), psMetric(p.metric).fmt]),
     ...(cfg.bonuses || []).map((b, i) => [b.metric, "b" + i, psLabel(b.metric), psMetric(b.metric).fmt]),
   ];
   if (!meName) PS_LAST = { start: d.start, end: d.end, mode, rows, mets: METS };
@@ -193,15 +197,23 @@ function renderPowerScore(d, mode, tableSel = "#ps-table", scalesSel = "#ps-scal
   const ref = document.createElement("div");
   ref.className = "ps-scales-box";
   ref.innerHTML =
-    (cfg.points || []).map((p) => `<div class="ps-scale"><b>${psLabel(p.metric)}</b><table><tbody>` +
-      p.scale.map(([t, pts]) => `<tr><td>${psThr(p.metric, t)}</td><td>${pts}</td></tr>`).join("") + `</tbody></table></div>`).join("") +
-    (cfg.penalties || []).map((p) => `<div class="ps-scale"><b>${psLabel(p.metric)}</b><div class="ps-note">${p.penalty} if ` +
-      `${psMetric(p.metric).lowerBetter ? "above" : "below"} ${psThr(p.metric, p.threshold).replace("≤ ", "")}, else 0</div></div>`).join("") +
+    (cfg.metrics || []).map((p) => {
+      const under = psMetric(p.metric).lowerBetter ? "above" : "below";
+      const pens = [...(p.penalties || [])].reverse();   // shallowest line first, under the ladder
+      if (!(p.scale || []).length) {
+        return `<div class="ps-scale"><b>${psLabel(p.metric)}</b><div class="ps-note">` +
+          pens.map(([t, pts]) => `${pts} if ${under} ${psThr(p.metric, t).replace("≤ ", "")}`).join("; ") + `, else 0</div></div>`;
+      }
+      return `<div class="ps-scale"><b>${psLabel(p.metric)}</b><table><tbody>` +
+        p.scale.map(([t, pts]) => `<tr><td>${psThr(p.metric, t)}</td><td>${pts}</td></tr>`).join("") +
+        pens.map(([t, pts]) => `<tr class="ps-pen"><td>${under} ${psThr(p.metric, t).replace("≤ ", "")}</td><td>${pts}</td></tr>`).join("") +
+        `</tbody></table></div>`;
+    }).join("") +
     (cfg.bonuses || []).map((b) => `<div class="ps-scale"><b>${psLabel(b.metric)}</b><div class="ps-note">by rank in the range: ` +
       `${b.points.map((p, i) => `#${i + 1} = ${p}`).join(", ")}; everyone else 0</div></div>`).join("");
 
   const nMetrics = METS.length;
-  const maxTotal = (cfg.points || []).reduce((a, p) => a + Math.max(0, ...p.scale.map((x) => x[1])), 0) +
+  const maxTotal = (cfg.metrics || []).reduce((a, p) => a + Math.max(0, ...(p.scale || []).map((x) => x[1])), 0) +
     (cfg.bonuses || []).reduce((a, b) => a + Math.max(0, ...b.points), 0);
   const bonusTxt = (cfg.bonuses || []).map((b) => `the top ${b.points.length} by ${psLabel(b.metric)} get ${b.points.join("/")} points`).join("; ");
   const cap = rangeCaption(d);
@@ -456,12 +468,13 @@ function scGoal(col, tiers) {
   // the best ladder threshold if the metric earns Power Score points, else
   // Tier 1, else a Power Score penalty line; null = nothing to aim at
   const ps = psCfg(), lower = psMetric(col.key).lowerBetter;
-  const p = (ps.points || []).find((x) => x.metric === col.key);
-  if (p && p.scale.length) { const ts = p.scale.map((x) => x[0]); return lower ? Math.min(...ts) : Math.max(...ts); }
+  const p = (ps.metrics || []).find((x) => x.metric === col.key);
+  if (p && (p.scale || []).length) { const ts = p.scale.map((x) => x[0]); return lower ? Math.min(...ts) : Math.max(...ts); }
   const t = tiers[col.key];
   if (t && t.t1 != null) return t.t1;
-  const pen = (ps.penalties || []).find((x) => x.metric === col.key);
-  return pen ? pen.threshold : null;
+  // penalty-only rule: the shallowest line is the one to stay clear of
+  const pens = (p && p.penalties) || [];
+  return pens.length ? pens[pens.length - 1][0] : null;
 }
 
 // the Genesys columns that arrive after the sheet renders (shared by the

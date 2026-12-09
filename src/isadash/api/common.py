@@ -1057,9 +1057,12 @@ _DEFAULT_SCORECARD_TIERS = {
 }
 
 
-# Power Score (v2, 2026-10-21): every rule is editable in Settings — any IS #'s
-# metric can earn points on a ladder (first threshold cleared wins), carry a
-# penalty, or pay a rank bonus. Lower-is-better metrics read "at most" / "above".
+# Power Score (v3, 2026-12-09): every rule is editable in Settings. Each IS #'s
+# metric has one rule holding a points ladder (best threshold cleared wins)
+# and/or penalty lines (the deepest line a rep falls under applies), so one
+# metric can pay 60/65/70… and still take -2 under 50. Rank bonuses (top N by a
+# metric) are their own list. Lower-is-better metrics read "at most" / "above".
+# v2 (2026-10-21) kept points and penalties as separate rules; read converts it.
 PS_METRIC_KEYS = ("conversion_pct", "acv", "multi_total_pct", "multi24_pct", "rev", "subs",
                   "outbound_subs", "sts_pct", "apay_pct", "multi18_pct", "aip", "signed_pct",
                   "quality_score", "monthly_pct", "calls_taken", "calls_missed", "ans_missed",
@@ -1067,6 +1070,18 @@ PS_METRIC_KEYS = ("conversion_pct", "acv", "multi_total_pct", "multi24_pct", "re
 
 
 PS_LOWER_BETTER = ("avg_acw_s", "calls_missed")
+
+
+# names for error messages (match the IS #'s column labels)
+PS_METRIC_LABELS = {
+    "conversion_pct": "Conversion %", "acv": "ACV", "multi_total_pct": "Total Multi-Year",
+    "multi24_pct": "Multi-Yr % 24mo", "rev": "Pending / Serviced Rev", "subs": "Total Sales",
+    "outbound_subs": "Outbound Sales", "sts_pct": "Sold → Serviced", "apay_pct": "APAY",
+    "multi18_pct": "Multi-Yr % 18mo", "aip": "AIP", "signed_pct": "Signed Agr %",
+    "quality_score": "Quality Score", "monthly_pct": "Monthly Billing %", "calls_taken": "Calls Taken",
+    "calls_missed": "Calls Missed", "ans_missed": "Ans:Missed", "avg_talk_s": "Avg Talk",
+    "avg_acw_s": "Avg ACW", "mm": "MM",
+}
 
 
 # the shape saved before 2026-10-21 (fixed metrics); converted on read
@@ -1103,7 +1118,28 @@ def _ps_from_legacy(p: dict) -> dict:
             "bonuses": [{"metric": "rev", "points": pts if isinstance(pts, list) and pts else [3, 2, 1]}]}
 
 
-_DEFAULT_POWER_SCORE = _ps_from_legacy({})
+def _ps_v2_to_v3(p: dict) -> dict:
+    """v2 (separate points and penalty rules) -> v3 (one rule per metric with
+    its scale and penalty lines). Same numbers; a penalty joins its metric's
+    ladder when both exist."""
+    metrics: list = []
+    by: dict = {}
+
+    def entry(m):
+        if m not in by:
+            by[m] = {"metric": m, "scale": [], "penalties": []}
+            metrics.append(by[m])
+        return by[m]
+    for x in p.get("points") or []:
+        if isinstance(x, dict):
+            entry(x.get("metric"))["scale"] += list(x.get("scale") or [])
+    for x in p.get("penalties") or []:
+        if isinstance(x, dict) and x.get("threshold") is not None and x.get("penalty") is not None:
+            entry(x.get("metric"))["penalties"].append([x["threshold"], x["penalty"]])
+    return {"version": 3, "metrics": metrics, "bonuses": list(p.get("bonuses") or [])}
+
+
+_DEFAULT_POWER_SCORE = _ps_v2_to_v3(_ps_from_legacy({}))
 
 
 _CONFIG_DEFAULTS = {"scorecard_tiers": _DEFAULT_SCORECARD_TIERS,
@@ -1127,9 +1163,10 @@ def _load_config(conn) -> dict:
     if isinstance(out.get("scorecard_tiers"), dict):
         for k, v in _DEFAULT_SCORECARD_TIERS.items():
             out["scorecard_tiers"].setdefault(k, copy.deepcopy(v))
-    # a power score saved in the old fixed-metric shape is converted (same numbers)
+    # a power score saved in an older shape (fixed metrics, or v2's separate
+    # points/penalty rules) is converted on read (same numbers)
     ps = out.get("power_score")
-    if not isinstance(ps, dict) or ps.get("version") != 2:
+    if not isinstance(ps, dict) or ps.get("version") != 3:
         try:
             out["power_score"] = _validate_power(ps if isinstance(ps, dict) else {})
         except ValueError:
@@ -1144,33 +1181,49 @@ def _num(x):
 
 
 def _validate_power(p: dict) -> dict:
-    """v2 power score: {version: 2, points: [{metric, scale: [[thr, pts]...]}],
-    penalties: [{metric, threshold, penalty}], bonuses: [{metric, points: [..]}]}.
-    Unknown metrics are refused; incomplete rows are dropped; ladders are
-    sorted best-first (descending, or ascending for lower-is-better)."""
+    """v3 power score: {version: 3, metrics: [{metric, scale: [[thr, pts]...],
+    penalties: [[thr, pts]...]}], bonuses: [{metric, points: [..]}]}.
+    Older shapes are converted first. Unknown metrics are refused; incomplete
+    rows are dropped; ladders are sorted best-first and penalty lines
+    deepest-first (lowest first, or highest first for lower-is-better).
+    A penalty line must sit at or past the bottom of its metric's ladder, so
+    no number can both earn points and take a penalty."""
     if not isinstance(p, dict):
         raise ValueError("power_score must be an object")
-    if p.get("version") != 2:
-        p = _ps_from_legacy(p)
+    if p.get("version") != 3:
+        p = _ps_v2_to_v3(p if p.get("version") == 2 else _ps_from_legacy(p))
 
     def metric(x) -> str:
         m = x.get("metric") if isinstance(x, dict) else None
         if m not in PS_METRIC_KEYS:
             raise ValueError(f"unknown power score metric {m!r}")
         return m
-    out: dict = {"version": 2, "points": [], "penalties": [], "bonuses": []}
-    for x in (p.get("points") or [])[:20]:
+
+    def pairs(rows) -> list:
+        return [[_num(a[0]), _num(a[1])] for a in (rows or [])
+                if isinstance(a, (list, tuple)) and len(a) == 2 and a[0] is not None and a[1] is not None]
+    out: dict = {"version": 3, "metrics": [], "bonuses": []}
+    for x in (p.get("metrics") or [])[:25]:
         m = metric(x)
-        scale = [[_num(a[0]), _num(a[1])] for a in (x.get("scale") or [])
-                 if isinstance(a, (list, tuple)) and len(a) == 2 and a[0] is not None and a[1] is not None]
-        if scale:
-            scale.sort(key=lambda z: z[0], reverse=m not in PS_LOWER_BETTER)
-            out["points"].append({"metric": m, "scale": scale[:12]})
-    for x in (p.get("penalties") or [])[:20]:
-        m = metric(x)
-        if x.get("threshold") is None or x.get("penalty") is None:
-            continue
-        out["penalties"].append({"metric": m, "threshold": _num(x["threshold"]), "penalty": _num(x["penalty"])})
+        lower = m in PS_LOWER_BETTER
+        label = PS_METRIC_LABELS.get(m, m)
+        scale = pairs(x.get("scale"))
+        scale.sort(key=lambda z: z[0], reverse=not lower)
+        pens = pairs(x.get("penalties"))
+        pens.sort(key=lambda z: z[0], reverse=lower)
+        if any(z[1] > 0 for z in pens):
+            raise ValueError(f"{label}: penalty points must be negative (e.g. -2)")
+        if scale and pens:
+            top_pen = max(z[0] for z in pens) if not lower else min(z[0] for z in pens)
+            bottom = scale[-1][0]
+            if (top_pen > bottom) if not lower else (top_pen < bottom):
+                raise ValueError(
+                    f"{label}: the penalty line {top_pen:g} is "
+                    f"{'above' if not lower else 'below'} the bottom of the points scale "
+                    f"({bottom:g}), so a rep could earn points and take a penalty at once; "
+                    f"move it to {bottom:g} or {'lower' if not lower else 'higher'}")
+        if scale or pens:
+            out["metrics"].append({"metric": m, "scale": scale[:12], "penalties": pens[:6]})
     for x in (p.get("bonuses") or [])[:10]:
         m = metric(x)
         pts = [max(0, v) for v in (x.get("points") or [])
@@ -1181,14 +1234,14 @@ def _validate_power(p: dict) -> dict:
     # as two columns on the Power Score (e.g. Quality Score twice)
     seen: set = set()
     dup: list = []
-    for g in ("points", "penalties", "bonuses"):
+    for g in ("metrics", "bonuses"):
         for x in out[g]:
             if x["metric"] in seen and x["metric"] not in dup:
                 dup.append(x["metric"])
             seen.add(x["metric"])
     if dup:
         raise ValueError("each metric can be in only one Power Score rule; used more than once: "
-                         + ", ".join(dup))
+                         + ", ".join(PS_METRIC_LABELS.get(m, m) for m in dup))
     return out
 
 
