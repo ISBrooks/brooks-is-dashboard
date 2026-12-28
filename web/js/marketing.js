@@ -17,6 +17,7 @@ function showMktgSub(sub) {
   if (sub === "sources") { ensureLoaded("src"); initSrevLevel(); if (!SREV.year) loadRevenue(undefined, SREV); }
   if (sub === "volume") { loadMkHistory("volume"); loadMkHistory("forms"); ensureLoaded("mhr"); }
   if (sub === "bysource") ensureLoaded("mb");
+  if (sub === "formleads") ensureLoaded("mfs");
   if (sub === "spend") loadSpendWindows();
 }
 

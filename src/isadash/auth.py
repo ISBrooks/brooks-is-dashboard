@@ -367,6 +367,7 @@ PERMISSION_GROUPS: list[tuple[str, list[tuple[str, str]]]] = [
     ("Marketing", [("sources", "Sales Data"),
                    ("marketing.volume", "Lead Volume"),
                    ("marketing.bysource", "Volume By Source"),
+                   ("marketing.formleads", "Form Leads"),
                    ("marketing.spend", "Spend & ROAS")]),
     ("Schedule", [("managers.schedule", "Schedule builder"),
                      ("managers.timesheets", "Timesheets"),

@@ -6,6 +6,7 @@
 422 422 /api/export
 200 200 /api/formleads
 400 200 /api/formleads_export
+400 200 /api/formstages
 200 200 /api/home
 200 200 /api/home_daily
 200 200 /api/home_quality
@@ -30,6 +31,7 @@
 400 200 /api/managers/timesheet
 400 200 /api/managers/timesheet.csv
 400 200 /api/marketing/bysource
+400 200 /api/marketing/formleads
 403 403 /api/marketing/forms
 502 502 /api/marketing/forms_history
 400 502 /api/marketing/hourly

@@ -188,6 +188,7 @@ _ACCESS: dict[str, tuple | None] = {
     "GET /api/audit": ("metrics.phone.audit",),
     "GET /api/leaked": ("metrics.phone.leaked",),
     "GET /api/formleads": ("metrics.forms",),
+    "GET /api/formstages": ("metrics.forms",),
     "GET /api/formleads_export": ("metrics.forms",),
     "GET /api/sources": ("sources",),
     "GET /api/source_dispositions": ("sources",),
@@ -195,6 +196,7 @@ _ACCESS: dict[str, tuple | None] = {
     "GET /api/marketing/volume": ("marketing.volume",),
     "GET /api/marketing/forms": ("marketing.forms",),
     "GET /api/marketing/bysource": ("marketing.bysource",),
+    "GET /api/marketing/formleads": ("marketing.formleads",),
     "GET /api/marketing/spend": ("marketing.spend",),
     "GET /api/marketing/volume_history": ("marketing.volume",),
     "GET /api/marketing/forms_history": ("marketing.volume",),
@@ -550,6 +552,32 @@ def _get_form_events():
     payload["conversion_window_days"] = _settings.form_conversion_window_days
     payload["dedup_window_hours"] = _settings.form_dedup_window_hours
     return events, payload
+
+
+def _form_stage_report(start_day: str, end_day: str) -> dict:
+    """Net form leads by Twine stage and source (twinestages.py), or {"error"}.
+    The caller has checked the dates and is @cached."""
+    import sqlite3
+
+    from .. import twinestages
+    from ..rangestats import utc_bounds
+    path = _settings.twine_events_db
+    if not path:
+        return {"error": "Twine stages aren't connected yet."}
+    cache.depend_on_value("twine events", lambda: twinestages.fingerprint(path), 60)
+    events, payload = _get_form_events()
+    if events is None:
+        return {"error": (payload or {}).get("error", "form leads unavailable")}
+    twine = twinestages.reader(path)
+    try:
+        twine.refresh()
+    except (sqlite3.Error, OSError):
+        logging.getLogger("isadash.twine").exception("could not read the Twine events")
+        return {"error": "Couldn't read the Twine stages just now."}
+    group_of, label_to_provider, _ = _load_source_maps()
+    a, b = (datetime.fromisoformat(x) for x in utc_bounds(start_day, end_day))
+    return twinestages.stage_report(
+        events, twine, a, b, lambda ev: twinestages.source_of(ev, group_of, label_to_provider))
 
 
 @cache.cached()

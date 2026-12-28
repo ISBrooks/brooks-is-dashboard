@@ -131,6 +131,9 @@ class Settings:
     db_path: Path = PROJECT_ROOT / "data" / "isadash.sqlite"
 
     formleads_db: str = os.environ.get("FORMLEADS_DB", "")
+    # the sourcing app's store of Twine webhook events (read-only here); blank =
+    # the Twine stage breakdowns say they aren't connected
+    twine_events_db: str = os.environ.get("TWINE_EVENTS_DB", "")
     sourcing_master: str = os.environ.get("SOURCING_MASTER", "")
     sourcing_groups: str = os.environ.get("SOURCING_GROUPS", "")
     # dashboard-OWNED grouping overrides, layered on top of the sourcing app's

@@ -137,6 +137,18 @@ def api_formleads() -> dict:
     return {k: v for k, v in payload.items() if k != "sources"}
 
 
+@app.get("/api/formstages")
+@cache.cached(keep=lambda v: isinstance(v, dict) and "error" not in v)
+def api_formstages(start_day: str = "", end_day: str = ""):
+    """Form Conversion: the team's net form leads by Twine stage (no sources:
+    those belong to Marketing -> Form Leads, which has its own permission)."""
+    from .common import _form_stage_report, _valid_range
+    if not _valid_range(start_day, end_day):
+        return JSONResponse({"error": "Pick a valid date range."}, status_code=400)
+    d = _form_stage_report(start_day, end_day)
+    return {k: v for k, v in d.items() if k != "sources"}
+
+
 @app.get("/api/formleads_export")
 def api_formleads_export(start_day: str = "", end_day: str = ""):
     """CSV of NET form leads (deduped, already-customers excluded) whose first

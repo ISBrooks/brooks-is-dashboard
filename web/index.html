@@ -268,6 +268,7 @@
         <span id="fl-note" class="sub"></span>
       </div>
       <div id="fl-table"></div>
+      <div id="fl-stages"></div>
     </div>
   </section>
 
@@ -349,6 +350,7 @@
       <button data-mksub="sources">Sales Data</button>
       <button data-mksub="volume">Lead Volume</button>
       <button data-mksub="bysource">Volume By Source</button>
+      <button data-mksub="formleads">Form Leads</button>
     </nav>
 
     <div id="mksub-volume" class="mksubpanel">
@@ -367,6 +369,16 @@
       <div id="mhr-cards" class="rev-cards"></div>
       <div id="mhr-chart" class="rev-chart-box"></div>
       <div id="mhr-table"></div>
+    </div>
+
+    <div id="mksub-formleads" class="mksubpanel">
+      <div class="panel-head">
+        <h2>Form Leads by Source</h2>
+        <div class="controls" id="mfs-picker"></div>
+      </div>
+      <div class="fs-bar"><span class="mode-toggle" id="mfs-view"></span><span id="mfs-range" class="sub"></span></div>
+      <div id="mfs-table"></div>
+      <div id="mfs-funnel"></div>
     </div>
 
     <div id="mksub-bysource" class="mksubpanel">
@@ -776,6 +788,7 @@
 <script src="/js/agent-metrics.js"></script>
 <script src="/js/team-metrics.js"></script>
 <script src="/js/marketing.js"></script>
+<script src="/js/form-leads.js"></script>
 <script src="/js/schedule.js"></script>
 <script src="/js/payroll.js"></script>
 <script src="/js/settings.js"></script>

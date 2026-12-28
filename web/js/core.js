@@ -594,6 +594,7 @@ function initTabPickers() {
       "the form arrived → net leads. Converted = now holds an active " +
       "subscription (pending or serviced). Re-checks on every Sync.";
     $("#fl-table").replaceChildren(noData("Loading…"));
+    loadFormStages(a, b);
     const d = await fetchRange(a, b);
     const f = d.forms || {};
     const cols = [
@@ -604,10 +605,8 @@ function initTabPickers() {
       ["converted", "Converted", "Net leads who now hold an active subscription with at least a pending appointment"],
       ["conv_pct", "Conv%", "Converted ÷ net leads"],
     ];
-    $("#fl-table").replaceChildren(
-      simpleTable(cols, [f], { fmt: { conv_pct: (v) => (v ?? 0).toFixed(1) },
-                               hl: new Set(["converted", "conv_pct"]) }),
-      rangeCaption(d));
+    if (PK.fl.dates().join() !== [a, b].join()) return;      // newer dates were picked meanwhile
+    $("#fl-table").replaceChildren(formTiles(cols, f), rangeCaption(d));
   });
 
   // Multiyear + Contract Value — per-agent tables for the selected dates
@@ -806,6 +805,8 @@ async function loadTeamQuality(d, a, b) {
   PK.adh = makeRangePicker($("#adh-picker"), (a, b) => loadAdherence(a, b), "pay_this");
   // Marketing: By Source (Lead Volume and Spend & ROAS have fixed windows)
   PK.mb = makeRangePicker($("#mb-picker"), (a, b) => loadMk("bysource", a, b));
+  // Marketing: Form Leads (Twine stages by source)
+  PK.mfs = makeRangePicker($("#mfs-picker"), (a, b) => loadFormLeads(a, b), "t30", { noPayPeriods: true });
   // Marketing: Lead Volume -> Leads by hour (the year-over-year charts above it have fixed windows)
   PK.mhr = makeRangePicker($("#mhr-picker"), (a, b) => loadMkHourly(a, b), "t7");
 

@@ -268,3 +268,32 @@ def build(db_path: Path, formleads_path: Path, sourcing_master: Path, sourcing_g
                          ["Source 54", "Sample Directory", "Sample Directory"],
                          ["Source 144", "Sample Affiliate", "Sample Affiliate"],
                          ["Source 11", "Sample Organic", "Sample Organic"]])
+
+
+def build_twine(path: Path, formleads_path: Path, since: datetime) -> None:
+    """Made-up Twine webhook events (the shape the receiver stores) for the
+    sample form leads that arrived after `since`."""
+    import json
+
+    stages = ["New Lead", "Responsive", "Quoted", "Won", "Non-responsive", "Lost", "Unqualified", "Followup",
+              "Do Not Contact", "Spam / Wrong Number", "SNS"]
+    rng = _Rng(SEED + 1)
+    src = sqlite3.connect(formleads_path)
+    rows = src.execute("SELECT occurred_at, phone_e164, email FROM touches ORDER BY occurred_at").fetchall()
+    src.close()
+    out = sqlite3.connect(path)
+    out.execute("CREATE TABLE twine_events (id INTEGER PRIMARY KEY, received_at TEXT, body TEXT)")
+    for i, (when, phone, email) in enumerate(rows):
+        at = datetime.fromisoformat(when.replace("Z", "+00:00"))
+        if at < since or rng.f() < 0.06:            # a few never reach Twine
+            continue
+        who = {"id": f"cus{i}", "phone_number": phone, "email": email}
+        events = [None] if rng.f() < 0.2 else ["New Lead"]
+        for _ in range(rng.n(0, 3)):
+            events.append(stages[rng.n(0, len(stages))])
+        for k, stage in enumerate(events):
+            body = {"customer": who, "deal": {"stage": stage, "assignees": []} if stage else None}
+            out.execute("INSERT INTO twine_events (received_at, body) VALUES (?,?)",
+                        (_iso(at + timedelta(minutes=1 + 30 * k)), json.dumps(body)))
+    out.commit()
+    out.close()

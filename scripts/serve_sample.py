@@ -47,11 +47,15 @@ if __name__ == "__main__":
     db, fl, master = d / "isadash.sqlite", d / "attribution.sqlite", d / "sourcing_master.csv"
     groups = d / "dispute_groups.csv"
     sample_data.build(db, fl, master, groups)
-    from isadash import marketing
+    from datetime import timedelta
+    from isadash import marketing, twinestages
+    twinestages.TWINE_STARTED = sample_data.NOW - timedelta(days=30)        # the made-up leads end in November
+    sample_data.build_twine(d / "twine.sqlite", fl, twinestages.TWINE_STARTED)
     marketing._spend_sheet = lambda settings: sample_data.spend_sheet()     # no Google sheet locally
     # changed in place so every module holding the settings object sees it
     for _k, _v in dict(db_path=db, formleads_db=str(fl), sourcing_master=str(master),
-                       sourcing_groups=str(groups), app_password="", admin_password="").items():
+                       sourcing_groups=str(groups), app_password="", admin_password="",
+                       twine_events_db=str(d / "twine.sqlite")).items():
         object.__setattr__(webapp._settings, _k, _v)
     cache.configure(db)
     print(f"sample database: {db}")

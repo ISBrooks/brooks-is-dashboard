@@ -1607,3 +1607,36 @@ tr.sc-all.sc-you td:first-child { color: var(--accent); }
 .hrs-rep-table td { cursor: default; text-align: right; }
 .hrs-rep-table td.nm { text-align: left; font-weight: 600; }
 .hrs-rep-table tr.tot td { font-weight: 700; border-top: 2px solid var(--line); background: #f8fafc; }
+
+/* ---------- Form leads by Twine stage (Form Conversion + Marketing: Form Leads) ---------- */
+.fs-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 12px; }
+.fs-tile { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; }
+.fs-tile-label { font-size: 13px; color: var(--muted); }
+.fs-tile-val { font-size: 26px; font-weight: 700; line-height: 1.25; color: var(--accent); }
+.fs-tile-val.good { color: var(--good); }
+.fs-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; margin: 4px 0 12px; }
+.fs-range { margin: 14px 0 8px; }
+.fs-range:empty { margin-bottom: 0; }
+.fs-cards { display: flex; flex-wrap: wrap; gap: 18px; align-items: stretch; }
+.fs-card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 18px 20px; min-width: 0; }
+.fs-card h3 { font-size: 16px; color: var(--accent); margin-bottom: 14px; }
+.fs-cards .fs-funnel { flex: 1 1 340px; display: flex; flex-direction: column; justify-content: space-between; }
+.fs-cards .fs-step .fs-track { height: 40px; }
+.fs-cards .fs-now { flex: 1 1 440px; }
+#mfs-funnel { margin-top: 18px; }
+.fs-step { margin-bottom: 16px; }
+.fs-step:last-child { margin-bottom: 0; }
+.fs-step-row { display: flex; justify-content: space-between; gap: 12px; margin-bottom: 5px; font-variant-numeric: tabular-nums; }
+.fs-step-name { font-weight: 600; }
+.fs-p { color: var(--muted); font-size: 13px; margin-left: 6px; }
+.fs-track { background: #edf1f5; border-radius: 4px; height: 12px; overflow: hidden; }
+.fs-step .fs-track { height: 26px; }
+.fs-fill { height: 100%; background: var(--accent-mid); border-radius: 4px; }
+.fs-track.s0 .fs-fill { background: var(--navy); }
+.fs-track.s1 .fs-fill { background: #3f6f93; }
+.fs-track.s3 .fs-fill { background: #7fafc9; }
+.fs-track.sold .fs-fill { background: var(--good); }
+.fs-row { display: grid; grid-template-columns: minmax(0, 150px) minmax(0, 1fr) 40px 56px; gap: 10px; align-items: center; padding: 3px 0; font-variant-numeric: tabular-nums; }
+.fs-row .fs-n { text-align: right; font-weight: 600; }
+.fs-row .fs-p { text-align: right; margin: 0; }
+.fs-row.fs-group { border-bottom: 1px solid var(--line); margin-top: 10px; font-weight: 700; color: var(--accent); }

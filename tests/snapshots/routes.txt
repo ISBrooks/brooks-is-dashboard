@@ -23,6 +23,7 @@ GET /api/data
 GET /api/export
 GET /api/formleads
 GET /api/formleads_export
+GET /api/formstages
 GET /api/home
 GET /api/home_daily
 GET /api/home_quality
@@ -49,6 +50,7 @@ GET /api/managers/timeoff/preview
 GET /api/managers/timesheet
 GET /api/managers/timesheet.csv
 GET /api/marketing/bysource
+GET /api/marketing/formleads
 GET /api/marketing/forms
 GET /api/marketing/forms_history
 GET /api/marketing/hourly

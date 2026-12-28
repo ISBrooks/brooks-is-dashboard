@@ -16,7 +16,7 @@ from ..store import connect
 from .common import _settled_forms
 
 from .common import (
-    _RENEWAL_SOURCES, _allowed, _channel_for, _get_form_events, _load_source_channels,
+    _RENEWAL_SOURCES, _allowed, _channel_for, _form_stage_report, _get_form_events, _load_source_channels,
     _load_source_maps, _settings, _valid_range, app,
 )
 
@@ -67,6 +67,15 @@ def api_marketing_bysource(start_day: str = "", end_day: str = ""):
                                    lambda label, prov, grp: _channel_for(chan, label, prov, grp))
     finally:
         conn.close()
+
+
+@app.get("/api/marketing/formleads")
+@cache.cached(keep=lambda v: isinstance(v, dict) and "error" not in v)
+def api_marketing_formleads(start_day: str = "", end_day: str = ""):
+    """Form Leads: each source's net form leads by Twine stage."""
+    if not _valid_range(start_day, end_day):
+        return JSONResponse({"error": "Pick a valid date range."}, status_code=400)
+    return _form_stage_report(start_day, end_day)
 
 
 @app.get("/api/marketing/volume_history")
