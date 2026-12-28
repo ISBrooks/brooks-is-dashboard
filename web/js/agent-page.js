@@ -752,9 +752,9 @@ function obCols() {
     pick("rev"), pick("subs"),
     pick("acv"), pick("multi_total_pct"), pick("multi24_pct"), pick("multi18_pct"),
     pick("sts_pct"), pick("apay_pct"), pick("aip"), pick("signed_pct"), pick("monthly_pct"),
-    { key: "calls_made", label: "Total Calls Made", grp: "other", fmt: "int", tip: "Podium: outbound calls made" },
+    { key: "calls_made", label: "Total Calls Made", grp: "other", fmt: "int", tip: "Podium: outbound calls made. Blank for ranges that include Dec 18, 2026 or later (the move from Podium to Twine)" },
     { key: "conversations", label: "Total Conversations", grp: "other", fmt: "int",
-      tip: "Podium: conversations messaged (collected each morning for the day before)" },
+      tip: "Podium: conversations messaged. Blank for ranges that include Dec 18, 2026 or later (the move from Podium to Twine)" },
     { key: "total_obs", label: "Total OBs", grp: "other", fmt: "int", tip: "Total Calls Made + Total Conversations" },
   ];
 }

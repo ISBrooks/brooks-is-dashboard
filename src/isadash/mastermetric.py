@@ -34,6 +34,15 @@ log = logging.getLogger("isadash.mastermetric")
 # MM is only trusted from here on (Podium conversations + Homebase hours both
 # complete); a range starting earlier shows MM blank (Dallin, 2026-10-13)
 MM_RELIABLE_FROM = date(2026, 9, 1)
+# The phone numbers moved from Podium to Twine this morning, so Podium's counts
+# from this day on are leftovers, not the team's work. A range that reaches it
+# shows the outbound numbers blank rather than falsely low (Dallin, 2026-12-28).
+# Twine's own calls and texts by rep aren't connected here yet.
+PODIUM_ENDED = date(2026, 12, 18)
+PODIUM_ENDED_NOTE = ("Outbound numbers (calls made, conversations, Total OBs, OB/Hr, MM and Available "
+                     "Outbound Rate) are blank for any range that includes Dec 18, 2026 or later: the team "
+                     "moved from Podium to Twine that day, and Twine's numbers aren't connected here yet. "
+                     "Pick a range ending Dec 17 or earlier to see them.")
 
 # --- Genesys --------------------------------------------------------------
 _GEN_TTL_S = 300
@@ -134,12 +143,15 @@ def podium_counts(conn, settings, start: date, end: date, agents: list[str],
     notes). Either dict is None when Podium couldn't be read. Shared by the
     Master Metric and the outbound agents' page."""
     today = today or datetime.now(timezone.utc).astimezone(PACIFIC).date()
+    if end >= PODIUM_ENDED:
+        return None, None, [PODIUM_ENDED_NOTE]
     convs: dict[str, int] | None = None
     calls: dict[str, int] | None = None
     notes: list[str] = []
     if podium.configured(settings):
         try:
-            st = podium.sync(conn, settings)
+            # every day before the switch is already saved, so Podium isn't asked
+            # again: history has to survive the Podium account being closed
             last = min(end, today) + timedelta(days=1)
             a_utc = datetime(start.year, start.month, start.day, tzinfo=PACIFIC).astimezone(timezone.utc)
             b_utc = datetime(last.year, last.month, last.day, tzinfo=PACIFIC).astimezone(timezone.utc)
@@ -150,18 +162,10 @@ def podium_counts(conn, settings, start: date, end: date, agents: list[str],
             for pn, n in by_name.items():
                 if pn in mapping:
                     calls[mapping[pn]] = calls.get(mapping[pn], 0) + n
-            if not st.get("complete"):
-                notes.append("Podium calls are still catching up — Total Calls Made may be low "
-                             "for a few minutes. Reload shortly.")
             oldest = conn.execute("SELECT MIN(created_at) FROM podium_calls").fetchone()[0]
             if oldest and oldest[:10] > start.isoformat():
                 notes.append(f"Podium calls are only loaded back to {oldest[:10]}, so Total Calls "
                              "Made is incomplete for this range.")
-        except podium.PodiumAuthError as e:
-            log.error("podium calls failed: %s", e)
-            calls = None
-            notes.append(f"{e}. Total Calls Made can't be read until the dashboard is reconnected "
-                         "to Podium — see Settings → Software Management.")
         except Exception as e:
             log.exception("podium calls failed")
             calls = None

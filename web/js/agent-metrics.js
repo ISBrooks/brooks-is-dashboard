@@ -373,8 +373,7 @@ function renderMasterMetric(d) {
   noteInto("#mm-foot", `${d.start} – ${d.through} (Pacific days` +
     (d.through !== d.end ? `; the range runs to ${d.end} but nothing after today is counted` : "") +
     `). Genesys calls and talk time, live. Hours: the dashboard time clock from Oct 26, 2026 (today live; frozen Homebase hours Oct 5–25 and scheduled hours ` +
-    `before Oct 5; outbound reps 8h Mon–Fri). Podium calls made: live; Podium conversations: collected each morning for the ` +
-    `day before. Calls/Hr = Answered ÷ Hours · Inbound Utilization = Total Talk ÷ Hours · Available Hours = Hours − Total Talk · ` +
+    `before Oct 5; outbound reps 8h Mon–Fri). Calls made and conversations: Podium, through Dec 17, 2026. Calls/Hr = Answered ÷ Hours · Inbound Utilization = Total Talk ÷ Hours · Available Hours = Hours − Total Talk · ` +
     `MM = Calls/Hr + OB/Hr. ` + (d.notes || []).join(" "));
 }
 
@@ -457,7 +456,7 @@ const SC_COLS = [
   { key: "avg_acw_s", label: "Avg ACW", grp: "other", fmt: "ms", tier: true, lowerBetter: true,
     tip: "Genesys: average after-call work per call (lower is better)" },
   { key: "mm", label: "MM", grp: "other", fmt: "num2", tier: true, goalMin: true,
-    tip: "Master Metric = Calls/Hr + OB/Hr, the same number as the Master Metric tab" },
+    tip: "Master Metric = Calls/Hr + OB/Hr, the same number as the Master Metric tab. Blank for ranges that include Dec 18, 2026 or later (the move from Podium to Twine)" },
 ];
 
 // What an agent should aim for in a column. Metrics the Power Score pays on a
