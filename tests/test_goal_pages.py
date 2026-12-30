@@ -2,7 +2,6 @@
 from __future__ import annotations
 
 import json
-import sqlite3
 import threading
 from datetime import date, datetime, timedelta, timezone
 
@@ -10,7 +9,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 import sample_data
-from isadash import auth, goalbook, goalpay, goalplan, goalsales, store, sync
+from isadash import auth, goalbook, goalplan, goalsales, store, sync
 from isadash import goals as g
 
 YEAR = 2026
@@ -402,70 +401,12 @@ def test_goal_hit_and_before_the_year_starts(conn):
 
 
 # --- estimated income ---------------------------------------------------------------
-@pytest.fixture()
-def payroll(app, conn, override_settings, tmp_path):
-    """A made-up commissions database: ends(state, rate) for each of ME's
-    settled sales, everyone else's vest at 9%."""
-    def make(ends):
-        db = tmp_path / "pay.sqlite"
-        db.unlink(missing_ok=True)
-        c = sqlite3.connect(db)
-        c.execute("CREATE TABLE sub_status (subscription_id TEXT PRIMARY KEY, state TEXT, rate REAL)")
-        for r in conn.execute("SELECT subscription_id, sold_by FROM subscriptions"):
-            c.execute("INSERT INTO sub_status VALUES (?,?,?)", (r[0], *(ends if str(r[1]) in ids else ("vested", 0.09))))
-        c.commit()
-        c.close()
-        goalpay._cache.clear()
-        override_settings(commissions_db=str(db))
-        return app._settings
-    ids = goalplan.seller_ids(conn, ME)
-    yield make
-    goalpay._cache.clear()
-
-
-def kept(conn, settings, who=ME):
-    return goalpay.measured(conn, settings, TODAY)["kept"][who]
-
-
-def test_commission_follows_how_sales_ended(conn, payroll, monkeypatch):
-    monkeypatch.setattr(goalpay, "TEAM_SALES", 0)                          # only the agent's own record
-    assert kept(conn, payroll(("vested", 0.09)))["net"] == pytest.approx(0.09)
-    half = kept(conn, payroll(("half_kept_fee_paid", 0.03)))               # card gone since: half of the 9% it was paid at
-    assert 0.025 < half["net"] < 0.045 and half["half"] == 1                # a few of these are renewals, paid at 5%
-    assert kept(conn, payroll(("clawed_back", 0.03)))["net"] == 0
-    assert kept(conn, payroll(("vested", 0.05)))["net"] == pytest.approx(0.05)
-    assert kept(conn, payroll(("excluded_moved", 0.09)))["full"] == 1
-
-
-def test_a_few_sales_lean_on_the_team(conn, payroll):
-    k = kept(conn, payroll(("clawed_back", 0.09)))
-    assert 0 < k["net"] < kept(conn, payroll(("clawed_back", 0.09)), OTHER)["net"]
-    assert k["full"] + k["half"] + k["lost"] == pytest.approx(1)
-
-
-def test_income_is_commission_plus_hours(conn, payroll, monkeypatch):
-    s, r = payroll(("vested", 0.09)), seed(conn)
-    monkeypatch.setattr(goalpay, "_hours", lambda *a: {ME: 7.0, "": 6.0})
-    e = goalpay.estimate(conn, s, r, TODAY)
-    days = sum(r["calc"]["days"].values())
-    assert e["hourly"] == round(days * 70, -2) and e["amount"] == e["commission"] + e["hourly"] and e["wage"] == 10
-    assert e["commission"] == round(120_000 * kept(conn, s)["net"], -2) and e["note"].startswith("Estimated only")
-    store.set_config(conn, "goal_wages", json.dumps({ME: 15}))
-    try:
-        assert goalpay.estimate(conn, s, r, TODAY)["hourly"] == round(days * 105, -2)
-    finally:
-        with conn:
-            conn.execute("DELETE FROM app_config WHERE key = 'goal_wages'")
-    assert goalpay.estimate(conn, s, {**r, "agent": OUTBOUND}, TODAY)["commission"] == 3600         # flat 3%
-    assert goalpay.estimate(conn, s, {**r, "agent": OUTBOUND}, TODAY)["hourly"] is None
-
-
-def test_no_payroll_records_hides_the_income(conn, app, override_settings, tmp_path):
-    override_settings(commissions_db=str(tmp_path / "nothing.sqlite"))
-    goalpay._cache.clear()
-    assert goalpay.estimate(conn, app._settings, seed(conn), TODAY) is None
-    assert not (tmp_path / "nothing.sqlite").exists()
-
+def test_income_is_a_flat_share_of_the_goal(conn, app):
+    r = seed(conn)
+    e = goalbook.income(app._settings, r)
+    assert e["amount"] == 10_800 and e["note"].startswith("Estimated only")          # 9% of 120,000
+    assert goalbook.income(app._settings, {**r, "active": 200_000})["amount"] == 18_000
+    assert goalbook.income(app._settings, {**r, "agent": OUTBOUND})["amount"] == 3_600       # outbound is paid 3%
 
 
 # --- who may see what ---

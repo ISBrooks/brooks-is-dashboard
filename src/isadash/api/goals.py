@@ -9,7 +9,7 @@ from __future__ import annotations
 from fastapi import Request
 from fastapi.responses import JSONResponse
 
-from .. import goalbook, goalpay, goalsales
+from .. import goalbook, goalsales
 from ..goals import GoalError
 from ..store import connect
 from .accounts import _actor
@@ -35,7 +35,7 @@ def _mine(conn, agent: str, manager: bool) -> dict:
         return {"agent": agent, "year": year, "goal": None}
     sold = goalsales.sold_by_day(conn, year, agent).get(agent, {})
     out = {"agent": agent, "year": year, "goal": goalbook.standing(row, goalbook.Calendar(conn), sold, on,
-                                                                                 goalpay.estimate(conn, _settings, row)),
+                                                                                 goalbook.income(_settings, row)),
            "updated": goalsales.as_of(conn)}
     if manager:
         out["hidden_why"] = ("not confirmed" if row["status"] != "Confirmed"
@@ -106,7 +106,7 @@ def api_goals_preview(body: dict):
         if not old:
             raise GoalError("That agent has no goal yet.")
         new = goalbook.edited(old, body)
-        return {"months": new["months"], "earnings": goalpay.estimate(conn, _settings, new)}
+        return {"months": new["months"], "earnings": goalbook.income(_settings, new)}
     return _run(go)
 
 

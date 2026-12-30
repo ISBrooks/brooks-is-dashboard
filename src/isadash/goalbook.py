@@ -11,7 +11,7 @@ import sqlite3
 from datetime import date, datetime, timedelta, timezone
 from statistics import median
 
-from . import auth, goalpay, goalplan, goalsales, shiftplan, timeoff
+from . import auth, goalplan, goalsales, shiftplan, timeoff
 from . import goals as g
 
 MONTHS = range(1, 13)
@@ -275,6 +275,10 @@ class Calendar:
         return out
 
 
+def income(settings, row: dict) -> dict:
+    return g.income(row["active"], bool(row["calc"].get("outbound")) or row["agent"] in settings.outbound_agents)
+
+
 def standing(row: dict, cal: Calendar, sold: dict[date, float], on: date, earnings: dict | None = None) -> dict:
     """Everything My Goals shows, from one saved goal and the agent's sales."""
     year = row["year"]
@@ -341,7 +345,7 @@ def detail(conn, settings, year: int, agent: str) -> dict:
     c = r["calc"]
     return {"year": year, "agent": agent, "active": r["active"], "recommended": r["recommended"], "status": r["status"],
             "reason": r["reason"], "note": r["note"], "version": r["updated_at"], "edited": bool(r["edited"]),
-            "earnings": goalpay.estimate(conn, settings, r), "months": [{"n": m, "goal": r["months"][m], "by_hand": m in r["manual_months"],
+            "earnings": income(settings, r), "months": [{"n": m, "goal": r["months"][m], "by_hand": m in r["manual_months"],
                         "days": r["manual_days"].get(m, round(c["days"][m])), "days_by_hand": m in r["manual_days"],
                         "usual_days": round(c["days"][m])} for m in MONTHS],
             "confirmed_by": r["confirmed_by"], "confirmed_at": r["confirmed_at"], "history": history(conn, year, agent)}

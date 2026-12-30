@@ -1682,8 +1682,6 @@ tr.sc-all.sc-you td:first-child { color: var(--accent); }
 .mg-wide { flex: 2 1 560px; }
 .mg-earn { flex: 1 1 280px; }
 .mg-big { font-size: 30px; font-weight: 700; color: var(--accent); letter-spacing: -.02em; margin-top: 12px; line-height: 1.15; }
-.mg-pay { margin-top: 14px; }
-.mg-pay > div:first-child { display: flex; justify-content: space-between; gap: 12px; }
 .mg-months { display: flex; gap: 2px; margin-top: 16px; }
 .mg-mo { flex: 1 1 0; min-width: 0; text-align: center; font-size: 12px; color: #59657b; }
 .mg-mo > span { display: block; }

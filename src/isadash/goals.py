@@ -339,8 +339,18 @@ def year_status(months: Mapping[int, float], sold: Mapping[int, float], month: i
             "catch_up": {m: months[m] + (short * months[m] / base if base else short / len(ahead)) for m in ahead}}
 
 
-# --- G. earnings (the arithmetic is goalpay.py) ------------------------------------
+# --- G. estimated income ------------------------------------------------------------
+# All-in pay as a share of what is sold. Across the hourly team, hourly pay about
+# makes up for deductions, so commission plus hourly comes to about 9% (checked
+# against 2026 payroll). Outbound agents are paid a flat 3% commission.
+INCOME_RATE, OUTBOUND_RATE = 0.09, 0.03
 EARNINGS_NOTE = "Estimated only, not a guarantee. Actual pay depends on services completed, cancellations and hours worked."
+
+
+def income(goal: float, outbound: bool = False) -> dict:
+    """Estimated total income if the agent sells exactly the year goal."""
+    rate = OUTBOUND_RATE if outbound else INCOME_RATE
+    return {"amount": round(goal * rate, -2), "rate": rate, "note": EARNINGS_NOTE}
 
 
 # --- recalculating ------------------------------------------------------------------
