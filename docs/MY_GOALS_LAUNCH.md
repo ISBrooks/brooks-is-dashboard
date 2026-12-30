@@ -1,7 +1,6 @@
 # My Goals: launch steps
 
-Status: committed on the `my-goals` branch. Not pushed, not live.
-Step 2 is the launch. Everything before it changes nothing on the site.
+Status: live since December 30, 2026 (steps 1 and 2 done). Off for every agent.
 
 ## Before launch
 Needed from Dallin:
@@ -39,13 +38,12 @@ Agents see nothing new: the tab is off for everyone and there are no goals yet.
 - [ ] An agent (or Settings, Users, Preview) shows no My Goals tab on their usual page. Dallin's own preview
       does show the tab, because Dallin holds the Goals permission.
 
-## 4. Calculate and test (Dallin)
-Best after the 5 AM sync on January 1 or later, so all of 2026 counts. It can be done sooner and
-recalculated then: goals nobody has edited or confirmed move, the rest stay.
+## 4. Goals and the Refresh test (Dallin)
+The approved 2027 goals (24 agents, $19,025,000) were loaded on December 30, 2026. They never change on their
+own: there is no calculate button. Managers edit and confirm them in Settings, Goals, and can set a first goal
+for someone who has none, like a new hire. A new year's suggested goals are loaded from the server with
+`goalbook.recalculate`, which never touches a goal a manager edited or confirmed.
 
-- [ ] Settings, Goals, 2027, **Calculate 2027 goals**. Expect 24 agents and a total near $19,025,000.
-      The approved table was run December 30, so small moves are normal. If an agent moved by more than
-      about $50,000, stop and ask why before confirming.
 - [ ] **First real test of Refresh.** Until now it has only run on made-up sales. After January 1, open an
       agent's page from the Goals section, pick a sale FieldRoutes shows today with its first service booked,
       and press Refresh. It should be counted, with the time updated.
@@ -67,7 +65,7 @@ on everyone else.
   punches included, so only do it for real damage and with Dallin's OK.
 
 ## Settings that can be tuned
-All at the top of `src/isadash/goals.py`; a change is a normal deploy, then Recalculate.
+All at the top of `src/isadash/goals.py`; a change is a normal deploy and applies the next time suggested goals are loaded.
 Stretch 10% to 25% (15% when no milestone fits), $250K milestones, last year 65% / year before 35%, 3 weeks
 off, closed days, months rising at least 2% February to July, pace labels at 5% and 15%.
 

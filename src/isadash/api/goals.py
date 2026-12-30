@@ -132,11 +132,10 @@ def api_goals_visible(body: dict, request: Request):
     return _run(go)
 
 
-@app.post("/api/goals/recalculate")
-def api_goals_recalculate(body: dict, request: Request):
+@app.post("/api/goals/add")
+def api_goals_add(body: dict, request: Request):
+    """A goal for someone who has none yet (a new hire)."""
     def go(conn):
-        year, now = int(body["year"]), goalbook.today().year
-        if year not in (now, now + 1):
-            raise GoalError("Goals can only be calculated for this year or next year.")
-        return {"ok": True, **goalbook.recalculate(conn, _settings, year, _actor(request))}
+        goalbook.add(conn, int(body["year"]), body["agent"], body["active"], _actor(request), goalbook.today())
+        return {"ok": True, **goalbook.detail(conn, int(body["year"]), body["agent"])}
     return _run(go)

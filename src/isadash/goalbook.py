@@ -9,6 +9,7 @@ from __future__ import annotations
 import json
 import sqlite3
 from datetime import date, datetime, timedelta, timezone
+from statistics import median
 
 from . import auth, goalplan, goalsales, shiftplan, timeoff
 from . import goals as g
@@ -41,9 +42,10 @@ def get(conn, year: int, agent: str) -> dict | None:
 
 
 def goal_year(conn, on: date) -> int:
-    """The year to show: this one, or next year's while only that is set up."""
-    have = {r[0] for r in conn.execute("SELECT DISTINCT year FROM agent_goals")}
-    return on.year + 1 if on.year not in have and on.year + 1 in have else on.year
+    """The year to show: this one, or next year's when only that one is in use
+    (this year has no confirmed goal)."""
+    have = {r[0]: r[1] for r in conn.execute("SELECT year, SUM(status = 'Confirmed') FROM agent_goals GROUP BY year")}
+    return on.year + 1 if on.year + 1 in have and not have.get(on.year) else on.year
 
 
 # --- saving -------------------------------------------------------------------
@@ -134,7 +136,7 @@ def edited(old: dict, body: dict) -> dict:
 def save(conn, year: int, agent: str, body: dict, who: str, confirm: bool = False) -> dict:
     old = get(conn, year, agent)
     if not old:
-        raise g.GoalError(f"{agent} has no {year} goal yet. Calculate goals first.")
+        raise g.GoalError(f"{agent} has no {year} goal yet.")
     if body.get("version") and body["version"] != old["updated_at"]:
         raise g.GoalError("Someone else changed this goal while you had it open. Open it again to see their change.")
     row = edited(old, body)
@@ -144,6 +146,40 @@ def save(conn, year: int, agent: str, body: dict, who: str, confirm: bool = Fals
         row.update(status="Confirmed", confirmed_by=who, confirmed_at=datetime.now(timezone.utc).isoformat())
     with conn:
         _write(conn, row, old, "confirmed" if confirm else "edited", who)
+    return get(conn, year, agent)
+
+
+def _missing(conn, year: int) -> list[str]:
+    """Agents on the scorecard who have no goal for the year."""
+    skip = _gone(conn) | set(g.SETTINGS["no_goal"]) | {r[0] for r in conn.execute("SELECT agent FROM agent_goals WHERE year = ?", (year,))}
+    return [r[0] for r in conn.execute("SELECT genesys_name FROM agent_map WHERE scorecard = 1 AND genesys_name IS NOT NULL ORDER BY 1")
+            if r[0] not in skip]
+
+
+def add(conn, year: int, agent: str, amount, who: str, on: date) -> dict:
+    """A first goal for someone who has none, at the amount a manager types.
+    The months follow the team's season and a Monday to Friday week."""
+    if agent not in _missing(conn, year):
+        raise g.GoalError(f"{agent} already has a {year} goal, or isn't on the scorecard.")
+    team = [_row(r)["calc"]["season"] for r in conn.execute("SELECT * FROM agent_goals WHERE year = ?", (year,))]
+    if not team:
+        raise g.GoalError(f"There are no {year} goals to base the months on yet.")
+    # someone new during the year gets goals only from the day they are added
+    first = date(year, 1, 1)
+    start = on if on > first and not goalsales.sold_by_day(conn, year, agent).get(agent) else first
+    if start.year > year:
+        raise g.GoalError(f"{year} is over.")
+    week = {k: 1.0 if k < 5 else 0.0 for k in range(7)}
+    days = g.year_days(year, week, start=start)
+    calc = {"season": {m: median(s[m] for s in team) for m in MONTHS}, "usual": days, "days": days, "pattern": week,
+            "confidence": "Set by hand", "earn_rate": None, "start": start.isoformat(), "as_of": on.isoformat()}
+    row = {"year": year, "agent": agent, "recommended": 0, "active": 0, "months": {}, "manual_months": {}, "manual_days": {},
+           "calc": calc, "reason": "Set by a manager. The months follow the team's usual season.", "status": "Recommended",
+           "edited": 0, "note": None, "confirmed_by": None, "confirmed_at": None}
+    row = edited(row, {"active": amount})
+    row["recommended"] = row["active"]
+    with conn:
+        _write(conn, row, None, "added", who)
     return get(conn, year, agent)
 
 
@@ -277,6 +313,7 @@ def standing(row: dict, cal: Calendar, sold: dict[date, float], on: date) -> dic
 def overview(conn, settings, year: int, on: date) -> dict:
     """The manager table."""
     gone, logins = _gone(conn) | set(g.SETTINGS["no_goal"]), _logins(conn)
+    before = goalsales.sold_by_day(conn, year - 1)
     rows = [_row(r) for r in conn.execute("SELECT * FROM agent_goals WHERE year = ? ORDER BY agent", (year,))]
     rows = [r for r in rows if r["agent"] not in gone]
     cal, sold = Calendar(conn), goalsales.sold_by_day(conn, year)
@@ -285,13 +322,13 @@ def overview(conn, settings, year: int, on: date) -> dict:
         s = standing(r, cal, sold.get(r["agent"], {}), on)
         out.append({"agent": r["agent"], "recommended": r["recommended"], "active": r["active"], "status": r["status"],
                     "edited": bool(r["edited"]), "confidence": r["calc"]["confidence"], "note": r["note"],
+                    "last_year": round(sum(before.get(r["agent"], {}).values())),
                     "sold": s["ytd"]["sold"], "pace": s["ytd"]["pace"], "ahead": s["ytd"]["ahead"],
                     "needed_per_day": s["month"]["needed_per_day"], "month_hit": s["month"]["hit"],
                     "visible": logins.get(r["agent"])})
-    have = {r["agent"] for r in rows}
-    missing = [r[0] for r in conn.execute("SELECT genesys_name FROM agent_map WHERE scorecard = 1 AND genesys_name IS NOT NULL "
-                                          "ORDER BY 1") if r[0] not in have and r[0] not in gone]
-    return {"year": year, "rows": out, "missing": missing, "phase": "before" if on.year < year else "after" if on.year > year else "during",
+    shown = goal_year(conn, on)
+    years = {r[0] for r in conn.execute("SELECT DISTINCT year FROM agent_goals WHERE year >= ?", (shown,))} | {shown, year}
+    return {"year": year, "years": sorted(years), "rows": out, "missing": _missing(conn, year), "phase": "before" if on.year < year else "after" if on.year > year else "during",
             "month": 1 if on.year < year else 12 if on.year > year else on.month,
             "total": sum(r["active"] for r in out), "projection": g.SETTINGS["projection"].get(year),
             "updated": goalsales.as_of(conn)}

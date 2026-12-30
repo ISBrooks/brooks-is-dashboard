@@ -244,6 +244,40 @@ def test_confirm_then_reset(conn):
     assert (h[0]["was"], h[0]["active"], h[0]["who"]) == (140_000, 120_000, "boss")
 
 
+def test_a_first_goal_for_a_new_hire(conn):
+    seed(conn)
+    new = goalbook._missing(conn, YEAR)[0]
+    with pytest.raises(g.GoalError, match="needs to be a number"):
+        goalbook.add(conn, YEAR, new, "", "boss", date(YEAR, 1, 1))
+    r = goalbook.add(conn, YEAR, new, "$240,000", "boss", date(YEAR, 1, 1))
+    assert (r["active"], r["recommended"], r["status"]) == (240_000, 240_000, "Recommended")
+    assert sum(r["months"].values()) == 240_000 and min(r["months"].values()) > 0
+    assert new not in goalbook._missing(conn, YEAR)
+    with pytest.raises(g.GoalError, match="already has"):
+        goalbook.add(conn, YEAR, new, 1, "boss", date(YEAR, 1, 1))
+    assert goalbook.detail(conn, YEAR, new)["history"][0]["action"] == "added"
+
+
+def test_someone_added_during_the_year_has_no_earlier_months(conn, monkeypatch):
+    seed(conn)
+    monkeypatch.setattr(goalsales, "sold_by_day", lambda *a: {})
+    r = goalbook.add(conn, YEAR, goalbook._missing(conn, YEAR)[0], 90_000, "boss", date(YEAR, 9, 1))
+    assert r["months"][8] == 0 < r["months"][9] and sum(r["months"].values()) == 90_000
+
+
+def test_the_year_shown_and_last_years_sales(app, conn):
+    on = date(YEAR, 12, 30)
+    seed(conn, year=YEAR), seed(conn, year=YEAR + 1)
+    assert goalbook.goal_year(conn, on) == YEAR + 1                         # nothing confirmed this year: next year's are the ones in use
+    t = goalbook.overview(conn, app._settings, YEAR + 1, on)
+    assert t["years"] == [YEAR + 1]
+    sold = sum(goalsales.sold_by_day(conn, YEAR, ME)[ME].values())
+    assert sold > 0 and next(r for r in t["rows"] if r["agent"] == ME)["last_year"] == round(sold)
+    goalbook.save(conn, YEAR, ME, {}, "boss", confirm=True)
+    assert goalbook.goal_year(conn, on) == YEAR
+    assert goalbook.overview(conn, app._settings, YEAR, on)["years"] == [YEAR, YEAR + 1]
+
+
 def test_two_managers_editing_at_once(conn, monkeypatch):
     old = seed(conn)
     with conn:
@@ -402,7 +436,7 @@ def no_pull(monkeypatch):
 
 MANAGER_CALLS = [("GET", "/api/goals"), ("GET", f"/api/goals/agent?agent=Blake%20Rivers&year={YEAR}"),
                  ("POST", "/api/goals/preview"), ("POST", "/api/goals/save"), ("POST", "/api/goals/reset"),
-                 ("POST", "/api/goals/visible"), ("POST", "/api/goals/recalculate")]
+                 ("POST", "/api/goals/visible"), ("POST", "/api/goals/add")]
 
 
 def test_an_agent_only_ever_gets_their_own_goal(conn, login, no_pull):

@@ -106,7 +106,7 @@ from .api.agent_page import (  # noqa: F401
     api_my_timeoff_cancel, api_my_timeoff_create, api_my_timeoff_preview, api_my_ytd,
 )
 from .api.goals import (  # noqa: F401
-    api_goals, api_goals_agent, api_goals_preview, api_goals_recalculate, api_goals_reset, api_goals_save,
+    api_goals, api_goals_agent, api_goals_preview, api_goals_add, api_goals_reset, api_goals_save,
     api_goals_visible, api_my_goals, api_my_goals_refresh,
 )
 

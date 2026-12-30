@@ -1701,7 +1701,7 @@ tr.sc-all.sc-you td:first-child { color: var(--accent); }
 .gs-table tr.sel td { background: var(--accent-soft); }
 .gs-name { font: inherit; font-weight: 700; color: var(--accent); background: none; border: 0; padding: 6px 0; cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
 .gs-tag { margin-left: 8px; font-size: 12px; color: var(--warn-ink); background: var(--warn-bg); border-radius: 6px; padding: 2px 7px; }
-.gs-missing { margin-top: 10px; }
+.gs-missing { margin-top: 10px; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .gs-switch { display: inline-flex; cursor: pointer; padding: 4px 0; }
 .gs-switch input { position: absolute; opacity: 0; width: 42px; height: 24px; margin: 0; cursor: pointer; }
 .gs-switch span { width: 42px; height: 24px; border-radius: 24px; background: #b9c2cc; position: relative; pointer-events: none; }

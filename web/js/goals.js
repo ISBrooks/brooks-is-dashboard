@@ -258,48 +258,30 @@ async function loadGoalSettings(year) {
   const r = await fetch("/api/goals" + (year ? `?year=${year}` : ""));
   if (!r.ok) { $("#gs-table").replaceChildren(noData("Goals couldn't be loaded. You may need the Goals permission.")); return; }
   GS.data = await r.json(); GS.year = GS.data.year;
-  const now = new Date().getFullYear(), years = [...new Set([now, now + 1, GS.year])].sort();
-  $("#gs-years").replaceChildren(...years.map((y) => {
+  const years = GS.data.years;
+  $("#gs-years").replaceChildren(...(years.length < 2 ? [] : years).map((y) => {
     const b = mgEl("button", "year-btn" + (y === GS.year ? " active" : ""), String(y));
     b.addEventListener("click", () => { GS.open = null; $("#gs-edit").replaceChildren(); loadGoalSettings(y); });
     return b;
   }));
-  noteInto("#gs-sum", "Recommended: the agent's sold revenue per working day over the last two years, adjusted for the season, times next year's " +
-    "working days (3 weeks off allowed), plus a 10% to 25% stretch. Sales are the same as IS #'s on \"Sold\". Agents see a goal only when it is " +
-    "confirmed and switched on.", true);
-  const calc = $("#gs-calc");
-  calc.textContent = GS.data.rows.length ? "Recalculate" : `Calculate ${GS.year} goals`;
-  calc.onclick = gsRecalculate;
+  noteInto("#gs-sum", "Each agent starts with a suggested goal: what they sold per working day over the last two years, plus a 10% to 25% stretch. " +
+    "It never changes on its own. Click an agent to see the months, change anything and confirm it. Sales are the same as IS #'s on \"Sold\". " +
+    "Agents see a goal only when it is confirmed and switched on.", true);
   renderGoalTable();
-}
-
-async function gsRecalculate() {
-  if (GS.data.rows.length && !confirm("Work out every recommended goal again from the newest data?\n\n" +
-    "Goals you confirmed or edited stay as they are. Only their recommendation changes.")) return;
-  const btn = $("#gs-calc"); btn.disabled = true; btn.textContent = "Calculating…";
-  const d = await gsPost("recalculate", { year: GS.year });
-  btn.disabled = false;
-  if (d.error) toast(d.error, "err", 9000);
-  else {
-    const said = [`${d.agents} agents calculated.`, ...d.warnings];
-    if (d.skipped.length) said.push(`Not enough history for ${d.skipped.join(", ")}.`);
-    toast(said.join(" "), "ok", 7000);
-  }
-  await loadGoalSettings(GS.year);
 }
 
 function renderGoalTable() {
   const d = GS.data, box = $("#gs-table"), sum = $("#gs-sum");
   if (!d.rows.length) {
     sum.textContent = "";
-    box.replaceChildren(noData(`No ${d.year} goals yet. Calculate them to see a recommendation for each agent. Agents see nothing until you confirm a goal and switch it on.`));
+    box.replaceChildren(noData(`No ${d.year} goals yet.`));
     return;
   }
   const gap = d.projection ? d.total - d.projection : null;
   sum.textContent = `Goals add up to ${mgUsd(d.total)}.` + (gap == null ? "" : ` The company projection is ${mgUsd(d.projection)}, ` +
     (gap < 0 ? `so they fall ${mgUsd(-gap)} short of it.` : `so they cover it with ${mgUsd(gap)} to spare.`));
   const month = MG_MONTHS[d.month - 1];
-  const heads = ["Agent", "Recommended", "Goal", "Status", "Sold this year", "Pace", `Needed per day, ${month}`, "Agent sees it"];
+  const heads = ["Agent", `Sold in ${d.year - 1}`, `${d.year} goal`, "Status", `Sold in ${d.year}`, "Pace", `Needed per day, ${month}`, "Agent sees it"];
   const table = mgEl("table", "gs-table"), tr = mgEl("tr", "");
   heads.forEach((h, i) => { const th = mgEl("th", [1, 2, 4, 6].includes(i) ? "num" : "", h); th.scope = "col"; tr.append(th); });
   const body = mgEl("tbody", "");
@@ -308,9 +290,9 @@ function renderGoalTable() {
     const name = mgEl("button", "gs-name", r.agent); name.type = "button";
     name.addEventListener("click", () => openGoal(r.agent));
     cell("", name, r.confidence === "Provisional" ? mgEl("span", "gs-tag", "New agent") : null);
-    cell("num", mgUsd(r.recommended));
+    cell("num", r.last_year ? mgUsd(r.last_year) : "None");
     cell("num", mgEl("b", "", mgUsd(r.active)));
-    cell("", r.status === "Confirmed" ? mgEl("span", "mg-pill plain", "Confirmed") : r.edited ? "Edited, not confirmed" : "Recommended");
+    cell("", r.status === "Confirmed" ? mgEl("span", "mg-pill plain", "Confirmed") : r.edited ? "Edited, not confirmed" : "Needs review");
     cell("num", mgUsd(r.sold));
     cell("", d.phase === "before" ? "Not started" : mgPill(r.pace));
     cell("num", r.month_hit ? "Goal hit" : r.needed_per_day == null ? "No days left" : mgUsd(r.needed_per_day));
@@ -333,7 +315,31 @@ function renderGoalTable() {
   const thead = mgEl("thead", "", tr);
   table.append(thead, body);
   box.replaceChildren(mgEl("div", "table-wrap gs-wrap", table));
-  if (d.missing.length) box.append(mgEl("p", "mg-soft gs-missing", `No goal yet: ${d.missing.join(", ")}.`));
+  if (d.missing.length) box.append(mgEl("div", "mg-soft gs-missing", "No goal yet: ", ...d.missing.map((a) => {
+    const b = mgEl("button", "nav-btn", `Set ${a}'s goal`); b.type = "button";
+    b.addEventListener("click", () => renderFirstGoal(a));
+    return b;
+  })));
+}
+
+/* someone with no goal yet (a new hire): the year amount first, then the usual form */
+function renderFirstGoal(agent) {
+  const i = mgEl("input", ""); i.inputMode = "numeric"; i.autocomplete = "off"; i.placeholder = "$500,000";
+  const msg = mgEl("div", "gs-msg bad"), go = mgEl("button", "nav-btn primary", "Set goal"); msg.setAttribute("role", "status");
+  const form = mgEl("form", "mg-card gs-form", mgEl("h3", "", agent),
+    mgEl("p", "mg-soft", "Type the year goal. It is split by month for you, and you can change the months next."),
+    mgEl("div", "gs-fields", mgEl("label", "gs-field", mgEl("span", "", `${GS.year} goal`), i)), msg, mgEl("div", "gs-actions", go));
+  form.addEventListener("submit", async (e) => {
+    e.preventDefault(); go.disabled = true;
+    const r = await gsPost("add", { agent, year: GS.year, active: i.value });
+    go.disabled = false;
+    if (r.error) { msg.textContent = r.error; return; }
+    GS.open = agent;
+    await loadGoalSettings(GS.year);
+    renderGoalForm(r);
+  });
+  GS.open = null; renderGoalTable();
+  $("#gs-edit").replaceChildren(form); i.focus();
 }
 
 async function openGoal(agent) {
@@ -409,16 +415,16 @@ function renderGoalForm(d) {
   const isOn = d.status === "Confirmed";
   buttons.append(act(isOn ? "Save changes" : "Confirm goal", "nav-btn primary", () => send("save", { confirm: true }, isOn ? "Saved." : `${first}'s goal is confirmed.`)));
   if (!isOn) buttons.append(act("Save without confirming", "nav-btn", () => send("save", { confirm: false }, "Saved, not confirmed.")));
-  buttons.append(act("Reset to recommended", "nav-btn", () => {
-    if (confirm(`Reset ${d.agent} to the recommended ${mgUsd(d.recommended)}?\n\nYour year goal, months and working days for them are cleared, and ` +
-      "the goal goes back to not confirmed, so they stop seeing it until you confirm it again.")) send("reset", {}, `${first} is back to the recommended goal.`);
+  buttons.append(act("Reset to suggested", "nav-btn", () => {
+    if (confirm(`Reset ${d.agent} to the suggested ${mgUsd(d.recommended)}?\n\nYour year goal, months and working days for them are cleared, and ` +
+      "the goal goes back to not confirmed, so they stop seeing it until you confirm it again.")) send("reset", {}, `${first} is back to the suggested goal.`);
   }));
   const open = mgEl("a", "", `Open ${first}'s My Goals page`); open.href = "/my/goals?as=" + encodeURIComponent(d.agent); open.target = "_blank"; open.rel = "noopener";
-  const did = { recommended: "Calculated", edited: "Edited", confirmed: "Confirmed", reset: "Reset to recommended" };
+  const did = { recommended: "Suggested goal loaded", added: "Goal set", edited: "Edited", confirmed: "Confirmed", reset: "Reset to suggested" };
   const log = mgEl("details", "gs-log", mgEl("summary", "", "Changes"), ...d.history.map((h) => mgEl("div", "", `${mgTime(h.at)}: ${did[h.action] || h.action} by ${h.who || "the dashboard"}. ` +
     (h.was != null && h.was !== h.active ? `${mgUsd(h.was)} to ${mgUsd(h.active)}` : mgUsd(h.active)))));
   $("#gs-edit").replaceChildren(mgEl("section", "mg-card gs-form", mgEl("div", "mg-head", mgEl("h3", "", d.agent), open),
-    mgEl("p", "mg-soft", `Recommended ${mgUsd(d.recommended)}. ${d.reason || ""}`),
+    mgEl("p", "mg-soft", `Suggested ${mgUsd(d.recommended)}. ${d.reason || ""}`),
     mgEl("div", "gs-fields", field("Year goal", annual), field("Note (optional)", note)),
     months, mgEl("div", "mg-soft", total, " working days this year. Change a month's days for planned leave and its goal moves to the other months."),
     msg, buttons, log));

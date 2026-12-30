@@ -64,7 +64,7 @@ def main() -> None:
     if REAL:
         import goal_table
         report = goal_table.read(ROOT / "data" / "goal_inputs.txt")
-        goalplan.collect = lambda conn, settings: (report, [])          # Recalculate uses the report too, never the network
+        goalplan.collect = lambda conn, settings: (report, [])          # the report, never the network
         goalbook.recalculate(conn, webapp._settings, 2027, "goal table")
     else:
         goalplan.SECTIONS["LEADS"] = lambda *a: [["calls", y, w, 100 + 60 * (18 < w < 38)] for y in (2024, 2025, 2026) for w in range(1, 53)]
@@ -88,6 +88,7 @@ def main() -> None:
         conn.execute("INSERT INTO time_off_requests (agent, start_day, end_day, kind, status, requested_at) VALUES "
                      "('Casey Flint', '2026-11-10', '2026-11-11', 'pto', 'approved', '2026-11-01')")
         goalbook.save(conn, 2026, "Devon Marsh", {"active": 50_000}, "sample", confirm=True)
+        conn.execute("DELETE FROM agent_goals WHERE agent = 'Finley Shaw'")            # someone with no goal yet, like a new hire
     conn.commit()
     conn.close()
     print(f"\nManager screen:  http://127.0.0.1:{PORT}/settings/goals\n"

@@ -129,8 +129,8 @@ POST /api/commissions/roster
 POST /api/commissions/runpayroll
 POST /api/config
 POST /api/config/reset
+POST /api/goals/add
 POST /api/goals/preview
-POST /api/goals/recalculate
 POST /api/goals/reset
 POST /api/goals/save
 POST /api/goals/visible

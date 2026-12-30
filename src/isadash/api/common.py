@@ -244,7 +244,7 @@ _ACCESS: dict[str, tuple | None] = {
     "POST /api/goals/save": ("settings.goals",),
     "POST /api/goals/reset": ("settings.goals",),
     "POST /api/goals/visible": ("settings.goals",),
-    "POST /api/goals/recalculate": ("settings.goals",),
+    "POST /api/goals/add": ("settings.goals",),
     "GET /api/my/renewal": ("me.renewal", "settings.users"),
     "GET /api/my/payroll/periods": ("me.payroll", "settings.users"),
     "GET /api/my/payroll/report.csv": ("me.payroll", "settings.users"),
