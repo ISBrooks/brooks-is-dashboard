@@ -12,7 +12,6 @@ import calendar
 import sqlite3
 from collections import defaultdict
 from datetime import date, datetime, timedelta
-from pathlib import Path
 from statistics import median
 from zoneinfo import ZoneInfo
 
@@ -25,7 +24,6 @@ UPSELL = {"MOSQUITO UPSELL CAMPAIGN", "UPSELL", "BOUNCED CHECK FEE"}
 RENEWAL = {"ZOLD - RENEWAL", "ZOLDZ - RENEWAL", "RATE RAISE RENEWAL", "RENEWAL - IN CONTRACT",
            "RENEWAL - NO CONTRACT", "RENEWAL - OUT OF CONTRACT"}
 OWN_RENEWAL = {"INSIDE SALES RENEWAL", "BAD DEBT RENEWAL"}
-PAY_NAMES = {"Micah De Guzman": "Micah Guzman"}        # payroll's spelling of a name
 
 
 # --- reading ------------------------------------------------------------------
@@ -94,18 +92,6 @@ def read_time_off(conn, settings):
                         "WHERE status IN ('approved','pending') ORDER BY 1, 2")
 
 
-def read_pay(conn, settings):
-    c = sqlite3.connect(f"file:{Path(settings.commissions_db).as_posix()}?mode=ro", uri=True)
-    try:
-        yield from c.execute("SELECT rep, period, 'manual paid', ROUND(SUM(commission),2) FROM manual_paid GROUP BY 1, 2")
-        yield from c.execute("SELECT rep, period_end, 'manual deducted', ROUND(SUM(amount),2) "
-                             "FROM manual_deducted WHERE period_end >= '2024-12-28' GROUP BY 1, 2")
-        yield from c.execute("SELECT rep, period_end, 'app ' || kind, ROUND(SUM(amount),2) FROM ledger "
-                             "WHERE period_end > '2026-10-10' GROUP BY 1, 2, 3 HAVING SUM(amount) != 0")
-    finally:
-        c.close()
-
-
 def read_leads(conn, settings):
     """Weekly calls (Genesys) and forms (the tracker sheet): needs the network."""
     from . import marketing
@@ -118,25 +104,23 @@ def read_leads(conn, settings):
 
 
 SECTIONS = {"META": read_meta, "AGENTS": read_agents, "DAILY": read_daily, "AUDIT_DAYS": read_audit_days,
-            "HOURS": read_hours, "TIME_OFF": read_time_off, "PAY": read_pay, "LEADS": read_leads}
+            "HOURS": read_hours, "TIME_OFF": read_time_off, "LEADS": read_leads}
 _SAY = {"HOURS": "hours", "TIME_OFF": "time off", "LEADS": "lead volume"}
 
 
 def collect(conn, settings) -> tuple[dict[str, list[list]], list[str]]:
-    """-> (sections, plain warnings). Pay is optional (earnings are hidden
-    without it), and so are tables this database has never needed; without
-    lead volume nothing is recommended, since every goal would shift."""
+    """-> (sections, plain warnings). Tables this database has never
+    needed are optional; without lead volume nothing is recommended, since every goal would shift."""
     out: dict = {}
     warn = []
     for name, fn in SECTIONS.items():
         try:
             out[name] = [list(r) for r in fn(conn, settings)]
         except sqlite3.Error:
-            if name not in ("PAY", "HOURS", "TIME_OFF"):
+            if name not in ("HOURS", "TIME_OFF"):
                 raise
             out[name] = []
-            warn.append("Payroll couldn't be read, so projected earnings are left out." if name == "PAY"
-                        else f"There are no {_SAY[name]} records to read.")
+            warn.append(f"There are no {_SAY[name]} records to read.")
         except Exception as e:                  # noqa: BLE001 - Genesys, Google or a proxy
             if name != "LEADS":
                 raise
@@ -267,15 +251,6 @@ def recommend(s: dict[str, list[list]], year: int, skip=()) -> dict:
                 off[a].add(z)
                 z += timedelta(days=1)
 
-    # net commission, last 26 pay periods
-    pay: dict = defaultdict(lambda: defaultdict(float))
-    for rep, per, _kind, amt in s["PAY"]:
-        end = d(per) if "-" in per and len(per) == 10 else \
-            datetime.strptime(per.split(" - ")[1].strip(), "%m/%d/%y").date()
-        pay[" ".join(rep.split())][end] += float(amt or 0)
-    pay_to = max((e for r in pay.values() for e in r), default=as_of)
-    pay_from = pay_to - timedelta(days=14 * 26)
-
     agents = sorted(a for a in start if a not in skip)
     tenure = {a: (as_of - start[a]).days / 30.44 for a in agents}
     usual = {a: pattern(a) for a in agents}
@@ -305,9 +280,6 @@ def recommend(s: dict[str, list[list]], year: int, skip=()) -> dict:
         assert sum(months.values()) == goal["goal"]
         size = sum(days27[a][m] * season[m] for m in range(1, 13))
         own_rate = g.daily_rate(hist[a].get(year - 1, {}), season)
-        net = sum(v for e, v in pay.get(PAY_NAMES.get(a, a), {}).items() if e > pay_from)
-        sold = sum(v for x, v in rev_day[a].items() if x > pay_from and x <= pay_to and x >= start[a])
-        e = g.earnings_at_goal(goal["goal"], net, sold)
         rows.append({
             "agent": a, "team": "outbound" if role else "inbound", "start": start[a],
             "rev_2025": sum(v for x, v in rev_day[a].items() if x.year == year - 2),
@@ -316,8 +288,7 @@ def recommend(s: dict[str, list[list]], year: int, skip=()) -> dict:
             "confidence": {"two years": "High", "one year": "Medium", "provisional": "Provisional"}[b["kind"]],
             "own_pace": own_rate * size if own_rate else None, "years": b["years"],
             "days_2027": sum(days27[a].values()), "months": months, "days": days27[a],
-            "season": own, "usual": norm, "pattern": usual[a],
-            "earn_rate": e["rate"] if e else None, "earnings": e["amount"] if e else None})
+            "season": own, "usual": norm, "pattern": usual[a]})
     gone = sum(v for a in start if a in skip for x, v in rev_day[a].items() if x.year == year - 1)
     return {"year": year, "rows": rows, "season": season, "rev_idx": rev_idx, "lead_idx": g._norm(lead_idx),
-            "gone_2026": gone, "skipped": skipped, "as_of": as_of, "pay": (pay_from, pay_to)}
+            "gone_2026": gone, "skipped": skipped, "as_of": as_of}

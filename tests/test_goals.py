@@ -174,12 +174,7 @@ def test_short_month_leaves_later_goals_alone():
     assert y["catch_up"][2] == pytest.approx(105) and sum(y["catch_up"].values()) + 45 == pytest.approx(1200)
 
 
-# --- earnings and recalculating ---
-def test_earnings():
-    assert g.earnings_at_goal(1_000_000, 70_000, 875_000)["amount"] == 80_000
-    assert g.earnings_at_goal(1_000_000, None, 875_000) is None
-
-
+# --- recalculating ---
 @pytest.mark.parametrize("state", [{"status": "Confirmed", "edited": False}, {"status": "Recommended", "edited": True}])
 def test_manager_goal_survives_a_recalculation(state):
     saved = {"active": 900_000, "recommended": 800_000, "months": {1: 900_000}, "reason": "old", **state}

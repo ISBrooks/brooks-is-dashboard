@@ -13,7 +13,6 @@ Prints plain CSV sections the goal calculation is built and checked from:
   ## WEEKS       schedule-builder weeks and whether each is published
   ## SHIFTS      agent, month, scheduled days in the builder
   ## SHEET_WEEKS weeks still on the old schedule sheet
-  ## PAY         rep, period end, kind, amount (totals only, no accounts)
   ## LEADS       kind, year, week number, count
 
 No customer details. Opens every database read-only and writes nothing.
@@ -80,7 +79,6 @@ def main() -> None:
     section("SHIFTS", ["agent", "month", "days"], lambda: conn.execute(
         "SELECT agent, substr(day,1,7), COUNT(*) FROM shifts GROUP BY 1, 2 ORDER BY 1, 2"))
 
-    section("PAY", ["rep", "period", "kind", "amount"], lambda: gp.read_pay(conn, s))
 
     if "--no-network" in sys.argv:
         return

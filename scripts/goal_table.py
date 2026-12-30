@@ -60,10 +60,9 @@ def main() -> None:
     for r in rows:
         J, L = (r["months"][1], r["days"][1]), (r["months"][7], r["days"][7])
         own = f"{r['own_pace']:,.0f}" if r["own_pace"] else "-"
-        rate = f"{r['earn_rate']:.1%}" if r["earn_rate"] else "-"
         print(f"{r['agent']:18}{r['start']} {r['rev_2025']:>10,.0f}{r['rev_2026']:>11,.0f} base{r['baseline']:>10,.0f} "
               f"goal{r['goal']:>10,} {r['stretch']:.1%} {r['confidence']:11} own{own:>10} d{r['days_2027']:.0f} "
-              f"Jan {J[0]:,}/{J[1]:.1f}d={J[0] / J[1]:,.0f} Jul {L[0]:,}/{L[1]:.1f}d={L[0] / L[1]:,.0f} earn {rate} "
+              f"Jan {J[0]:,}/{J[1]:.1f}d={J[0] / J[1]:,.0f} Jul {L[0]:,}/{L[1]:.1f}d={L[0] / L[1]:,.0f} "
               + " ".join(f"{y}:{v:,.0f}" for y, v in r["years"].items()))
     tot = sum(r["goal"] for r in rows)
     print(f"\ngoals {tot:,}  baselines {sum(r['baseline'] for r in rows):,.0f}  2025 {sum(r['rev_2025'] for r in rows):,.0f} "
@@ -76,12 +75,12 @@ def main() -> None:
         mon = [calendar.month_abbr[m] for m in range(1, 13)]
         w.writerow(["Agent", "Team", "Inside sales start", "2025 revenue", "2026 revenue", "Baseline", "Recommended goal",
                     "Stretch %", "Confidence", "Reason", "Working days 2027", "January per day", "July per day",
-                    *[f"{x} goal" for x in mon], "Est. earnings at goal"])
+                    *[f"{x} goal" for x in mon]])
         for r in rows:
             w.writerow([r["agent"], r["team"], r["start"], round(r["rev_2025"]), round(r["rev_2026"]), round(r["baseline"]),
                         r["goal"], round(100 * r["stretch"], 1), r["confidence"], r["reason"], round(r["days_2027"]),
                         round(r["months"][1] / r["days"][1]), round(r["months"][7] / r["days"][7]),
-                        *r["months"].values(), round(r["earnings"]) if r["earnings"] else ""])
+                        *r["months"].values()])
     print("wrote", out)
 
 

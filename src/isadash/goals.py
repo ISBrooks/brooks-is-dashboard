@@ -339,17 +339,8 @@ def year_status(months: Mapping[int, float], sold: Mapping[int, float], month: i
             "catch_up": {m: months[m] + (short * months[m] / base if base else short / len(ahead)) for m in ahead}}
 
 
-# --- G. earnings ------------------------------------------------------------------
-EARNINGS_NOTE = "Estimate, not a guarantee. Actual pay depends on services completed and cancellations."
-
-
-def earnings_at_goal(goal: float, net_commission: float | None, revenue: float | None) -> dict | None:
-    """Net commission after deductions as a share of sold revenue, times the
-    goal. None (section hidden) when there is no usable pay history."""
-    if not net_commission or not revenue or net_commission <= 0 or revenue <= 0:
-        return None
-    rate = net_commission / revenue
-    return {"rate": rate, "amount": round(goal * rate, 2), "note": EARNINGS_NOTE}
+# --- G. earnings (the arithmetic is goalpay.py) ------------------------------------
+EARNINGS_NOTE = "Estimated only, not a guarantee. Actual pay depends on services completed, cancellations and hours worked."
 
 
 # --- recalculating ------------------------------------------------------------------

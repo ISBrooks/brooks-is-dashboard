@@ -10,7 +10,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 import sample_data
-from isadash import auth, goalbook, goalplan, goalsales, store, sync
+from isadash import auth, goalbook, goalpay, goalplan, goalsales, store, sync
 from isadash import goals as g
 
 YEAR = 2026
@@ -255,7 +255,7 @@ def test_a_first_goal_for_a_new_hire(conn):
     assert new not in goalbook._missing(conn, YEAR)
     with pytest.raises(g.GoalError, match="already has"):
         goalbook.add(conn, YEAR, new, 1, "boss", date(YEAR, 1, 1))
-    assert goalbook.detail(conn, YEAR, new)["history"][0]["action"] == "added"
+    assert goalbook.history(conn, YEAR, new)[0]["action"] == "added"
 
 
 def test_someone_added_during_the_year_has_no_earlier_months(conn, monkeypatch):
@@ -298,7 +298,7 @@ def sections(goal_scale=1.0, extra=()):
             d += timedelta(days=1)
     leads = [["calls", y, w, 100] for y in (2025, 2026) for w in range(1, 53)]
     return {"META": [["ran", "2027-01-05 09:00 Pacific"], ["outbound", ""]], "AGENTS": agents, "DAILY": daily, "AUDIT_DAYS": [],
-            "HOURS": [], "TIME_OFF": [], "PAY": [["Old Hand", "2026-06-06", "app", 7000]], "LEADS": leads}
+            "HOURS": [], "TIME_OFF": [], "LEADS": leads}
 
 
 def test_recalculating_leaves_a_managers_goal_alone(app, conn):
@@ -322,7 +322,7 @@ def test_new_hire_with_no_sales_yet():
     assert r["confidence"] == "Provisional" and "a manager should set this" in r["reason"]
     assert r["months"][1] == r["months"][2] == 0 < r["months"][3] and sum(r["months"].values()) == r["goal"]
     full = next(x for x in t["rows"] if x["agent"] == "Old Hand")
-    assert r["goal"] < full["goal"] and r["earnings"] is None
+    assert r["goal"] < full["goal"]
 
 
 def test_lead_volume_down_changes_nothing(app, conn, monkeypatch):
@@ -347,7 +347,7 @@ def test_collecting_from_the_dashboards_own_records(app, conn, monkeypatch, over
     override_settings(commissions_db=str(tmp_path / "no_payroll.sqlite"))
     monkeypatch.setitem(goalplan.SECTIONS, "LEADS", lambda *a: [["calls", y, w, 100] for y in (2025, 2026) for w in range(1, 53)])
     s, warn = goalplan.collect(conn, app._settings)
-    assert {r[0] for r in s["AGENTS"]} >= {ME, OUTBOUND} and s["DAILY"] and any("earnings" in w for w in warn)
+    assert {r[0] for r in s["AGENTS"]} >= {ME, OUTBOUND} and s["DAILY"]
     assert len(goalplan.recommend(s, 2027)["rows"]) >= 8
 
 
@@ -366,7 +366,7 @@ def test_standing_on_a_work_day(conn):
     assert s["today"]["sold"] == 300 and s["today"]["to_go"] == s["today"]["needed"] - 300
     assert s["month"]["sold"] == 1300 and s["ytd"]["sold"] == 6300 and s["ytd"]["goal"] == 120_000
     assert [m["sold"] for m in s["months"]][10:] == [1300, None]
-    assert s["earnings"]["amount"] == 8400 and s["earnings"]["note"].startswith("Estimate, not a guarantee.")
+    assert s["earnings"] is None
 
 
 def test_standing_on_a_day_off_shows_the_next_working_day(conn):
@@ -399,7 +399,73 @@ def test_goal_hit_and_before_the_year_starts(conn):
     r = seed(conn, year=2027)
     s = goalbook.standing(r, cal(conn), {}, TODAY)
     assert s["phase"] == "before" and s["today"]["day"] == "2027-01-01" and s["month"]["n"] == 1 and s["month"]["needed_per_day"] > 0
-    assert s["earnings"] and goalbook.standing({**r, "calc": {**r["calc"], "earn_rate": None}}, cal(conn), {}, TODAY)["earnings"] is None
+
+
+# --- estimated income ---------------------------------------------------------------
+@pytest.fixture()
+def payroll(app, conn, override_settings, tmp_path):
+    """A made-up commissions database: ends(state, rate) for each of ME's
+    settled sales, everyone else's vest at 9%."""
+    def make(ends):
+        db = tmp_path / "pay.sqlite"
+        db.unlink(missing_ok=True)
+        c = sqlite3.connect(db)
+        c.execute("CREATE TABLE sub_status (subscription_id TEXT PRIMARY KEY, state TEXT, rate REAL)")
+        for r in conn.execute("SELECT subscription_id, sold_by FROM subscriptions"):
+            c.execute("INSERT INTO sub_status VALUES (?,?,?)", (r[0], *(ends if str(r[1]) in ids else ("vested", 0.09))))
+        c.commit()
+        c.close()
+        goalpay._cache.clear()
+        override_settings(commissions_db=str(db))
+        return app._settings
+    ids = goalplan.seller_ids(conn, ME)
+    yield make
+    goalpay._cache.clear()
+
+
+def kept(conn, settings, who=ME):
+    return goalpay.measured(conn, settings, TODAY)["kept"][who]
+
+
+def test_commission_follows_how_sales_ended(conn, payroll, monkeypatch):
+    monkeypatch.setattr(goalpay, "TEAM_SALES", 0)                          # only the agent's own record
+    assert kept(conn, payroll(("vested", 0.09)))["net"] == pytest.approx(0.09)
+    half = kept(conn, payroll(("half_kept_fee_paid", 0.03)))               # card gone since: half of the 9% it was paid at
+    assert 0.025 < half["net"] < 0.045 and half["half"] == 1                # a few of these are renewals, paid at 5%
+    assert kept(conn, payroll(("clawed_back", 0.03)))["net"] == 0
+    assert kept(conn, payroll(("vested", 0.05)))["net"] == pytest.approx(0.05)
+    assert kept(conn, payroll(("excluded_moved", 0.09)))["full"] == 1
+
+
+def test_a_few_sales_lean_on_the_team(conn, payroll):
+    k = kept(conn, payroll(("clawed_back", 0.09)))
+    assert 0 < k["net"] < kept(conn, payroll(("clawed_back", 0.09)), OTHER)["net"]
+    assert k["full"] + k["half"] + k["lost"] == pytest.approx(1)
+
+
+def test_income_is_commission_plus_hours(conn, payroll, monkeypatch):
+    s, r = payroll(("vested", 0.09)), seed(conn)
+    monkeypatch.setattr(goalpay, "_hours", lambda *a: {ME: 7.0, "": 6.0})
+    e = goalpay.estimate(conn, s, r, TODAY)
+    days = sum(r["calc"]["days"].values())
+    assert e["hourly"] == round(days * 70, -2) and e["amount"] == e["commission"] + e["hourly"] and e["wage"] == 10
+    assert e["commission"] == round(120_000 * kept(conn, s)["net"], -2) and e["note"].startswith("Estimated only")
+    store.set_config(conn, "goal_wages", json.dumps({ME: 15}))
+    try:
+        assert goalpay.estimate(conn, s, r, TODAY)["hourly"] == round(days * 105, -2)
+    finally:
+        with conn:
+            conn.execute("DELETE FROM app_config WHERE key = 'goal_wages'")
+    assert goalpay.estimate(conn, s, {**r, "agent": OUTBOUND}, TODAY)["commission"] == 3600         # flat 3%
+    assert goalpay.estimate(conn, s, {**r, "agent": OUTBOUND}, TODAY)["hourly"] is None
+
+
+def test_no_payroll_records_hides_the_income(conn, app, override_settings, tmp_path):
+    override_settings(commissions_db=str(tmp_path / "nothing.sqlite"))
+    goalpay._cache.clear()
+    assert goalpay.estimate(conn, app._settings, seed(conn), TODAY) is None
+    assert not (tmp_path / "nothing.sqlite").exists()
+
 
 
 # --- who may see what ---

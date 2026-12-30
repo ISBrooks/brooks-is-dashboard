@@ -55,12 +55,19 @@ def main() -> None:
         goalbook.today = lambda: date(2026, 11, 10)
         goalsales._now = lambda: sample_data.NOW + (real_now() - began)
     for k, v in dict(db_path=db, formleads_db=str(fl), sourcing_master=str(master), sourcing_groups=str(groups), app_password="",
-                     admin_password="", commissions_db=str(d / "none.sqlite")).items():
+                     admin_password="", commissions_db=str(ROOT.parent / "IS Commissions" / "data" / "commissions.sqlite") if REAL else str(d / "pay.sqlite")).items():
         object.__setattr__(webapp._settings, k, v)
     goalsales.refresh.__defaults__ = (False, made_up_sale)
     goalsales.SHARE_S = 0 if not REAL else 60
     cache.configure(db)
     conn = store.connect(db)
+    if not REAL:                # how each made-up sale ended: 8 in 10 kept, the rest cancelled early
+        pay = sqlite3.connect(d / "pay.sqlite")
+        pay.execute("CREATE TABLE sub_status (subscription_id TEXT PRIMARY KEY, state TEXT, rate REAL)")
+        pay.executemany("INSERT INTO sub_status VALUES (?,?,0.09)", [
+            (r[0], "clawed_back" if n % 10 in (3, 7) else "vested") for n, r in enumerate(conn.execute("SELECT subscription_id FROM subscriptions"))])
+        pay.commit()
+        pay.close()
     if REAL:
         import goal_table
         report = goal_table.read(ROOT / "data" / "goal_inputs.txt")
@@ -70,7 +77,6 @@ def main() -> None:
         goalplan.SECTIONS["LEADS"] = lambda *a: [["calls", y, w, 100 + 60 * (18 < w < 38)] for y in (2024, 2025, 2026) for w in range(1, 53)]
         store.set_config(conn, "sync_delta_watermark", json.dumps((sample_data.NOW - timedelta(hours=7)).isoformat()))
         s, _ = goalplan.collect(conn, webapp._settings)
-        s["PAY"] = [["Avery Stone", "2025-06-07", "app", 9000.0]]
         goalbook.recalculate(conn, webapp._settings, 2026, "sample", s)
         for i, a in enumerate(["Avery Stone", "Blake Rivers", "Casey Flint", "Devon Marsh", "Robin Vale"]):
             conn.execute("INSERT INTO users (email, name, kind, agent, permissions, status) VALUES (?,?,'agent',?,?,'active')",

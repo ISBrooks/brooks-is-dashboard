@@ -11,7 +11,7 @@ import sqlite3
 from datetime import date, datetime, timedelta, timezone
 from statistics import median
 
-from . import auth, goalplan, goalsales, shiftplan, timeoff
+from . import auth, goalpay, goalplan, goalsales, shiftplan, timeoff
 from . import goals as g
 
 MONTHS = range(1, 13)
@@ -88,7 +88,7 @@ def recalculate(conn, settings, year: int, who: str, sections: dict | None = Non
                    **g.apply_recalculation(old, fresh), "year": year, "agent": r["agent"],
                    "calc": {"season": r["season"], "usual": r["usual"], "days": r["days"], "pattern": r["pattern"],
                             "baseline": round(r["baseline"]), "stretch": r["stretch"], "confidence": r["confidence"],
-                            "earn_rate": r["earn_rate"], "start": r["start"].isoformat(), "outbound": r["team"] == "outbound",
+                            "start": r["start"].isoformat(), "outbound": r["team"] == "outbound",
                             "as_of": t["as_of"].isoformat()}}
             row["edited"] = int(bool(row["edited"]))
             if old and old["recommended"] == row["recommended"] and old["months"] == row["months"]:
@@ -172,7 +172,7 @@ def add(conn, year: int, agent: str, amount, who: str, on: date) -> dict:
     week = {k: 1.0 if k < 5 else 0.0 for k in range(7)}
     days = g.year_days(year, week, start=start)
     calc = {"season": {m: median(s[m] for s in team) for m in MONTHS}, "usual": days, "days": days, "pattern": week,
-            "confidence": "Set by hand", "earn_rate": None, "start": start.isoformat(), "as_of": on.isoformat()}
+            "confidence": "Set by hand", "start": start.isoformat(), "as_of": on.isoformat()}
     row = {"year": year, "agent": agent, "recommended": 0, "active": 0, "months": {}, "manual_months": {}, "manual_days": {},
            "calc": calc, "reason": "Set by a manager. The months follow the team's usual season.", "status": "Recommended",
            "edited": 0, "note": None, "confirmed_by": None, "confirmed_at": None}
@@ -275,7 +275,7 @@ class Calendar:
         return out
 
 
-def standing(row: dict, cal: Calendar, sold: dict[date, float], on: date) -> dict:
+def standing(row: dict, cal: Calendar, sold: dict[date, float], on: date, earnings: dict | None = None) -> dict:
     """Everything My Goals shows, from one saved goal and the agent's sales."""
     year = row["year"]
     m = 1 if on.year < year else 12 if on.year > year else on.month
@@ -293,7 +293,6 @@ def standing(row: dict, cal: Calendar, sold: dict[date, float], on: date) -> dic
         s = g.month_status(row["months"][m + 1], nxt, date(year, m + 1, 1) - timedelta(days=1), 0.0)
         day, need = s["next_day"], s["start_per_day"]
     need = need or 0.0
-    earn = row["calc"].get("earn_rate")
     return {
         "year": year, "agent": row["agent"], "status": row["status"],
         "phase": "before" if on.year < year else "after" if on.year > year else "during",
@@ -306,7 +305,7 @@ def standing(row: dict, cal: Calendar, sold: dict[date, float], on: date) -> dic
                 "ahead": round(yr["ahead"]), "expected": round(yr["expected"])},
         "months": [{"n": k, "goal": row["months"][k], "sold": round(by_month[k]) if k <= m and on.year >= year else None}
                    for k in MONTHS],
-        "earnings": {"amount": round(row["active"] * earn, -2), "note": g.EARNINGS_NOTE} if earn else None,
+        "earnings": earnings,
     }
 
 
@@ -334,7 +333,7 @@ def overview(conn, settings, year: int, on: date) -> dict:
             "updated": goalsales.as_of(conn)}
 
 
-def detail(conn, year: int, agent: str) -> dict:
+def detail(conn, settings, year: int, agent: str) -> dict:
     """One goal, opened for editing."""
     r = get(conn, year, agent)
     if not r:
@@ -342,7 +341,7 @@ def detail(conn, year: int, agent: str) -> dict:
     c = r["calc"]
     return {"year": year, "agent": agent, "active": r["active"], "recommended": r["recommended"], "status": r["status"],
             "reason": r["reason"], "note": r["note"], "version": r["updated_at"], "edited": bool(r["edited"]),
-            "months": [{"n": m, "goal": r["months"][m], "by_hand": m in r["manual_months"],
+            "earnings": goalpay.estimate(conn, settings, r), "months": [{"n": m, "goal": r["months"][m], "by_hand": m in r["manual_months"],
                         "days": r["manual_days"].get(m, round(c["days"][m])), "days_by_hand": m in r["manual_days"],
                         "usual_days": round(c["days"][m])} for m in MONTHS],
             "confirmed_by": r["confirmed_by"], "confirmed_at": r["confirmed_at"], "history": history(conn, year, agent)}

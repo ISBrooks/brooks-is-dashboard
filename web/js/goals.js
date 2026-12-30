@@ -131,10 +131,14 @@ function renderMyGoals() {
   const chart = mgEl("section", "mg-card mg-wide", mgEl("h3", "", "Goal and sold by month"), mgMonths(g));
   const bottom = mgEl("div", "mg-row", chart);
   if (g.earnings) {
-    bottom.append(mgEl("section", "mg-card mg-earn", mgEl("h3", "", "Projected earnings"),
-      mgEl("div", "mg-big", "About " + mgUsd(g.earnings.amount)),
+    const e = g.earnings, pct = (100 * e.rate).toFixed(1).replace(/\.0$/, "") + "%";
+    const line = (name, amount, how) => mgEl("div", "mg-pay", mgEl("div", "", mgEl("b", "", name), mgEl("b", "", mgUsd(amount))), mgEl("div", "mg-soft", how));
+    bottom.append(mgEl("section", "mg-card mg-earn", mgEl("h3", "", "Estimated income"),
+      mgEl("div", "mg-big", "About " + mgUsd(e.amount)),
       mgEl("div", "mg-soft", `if you hit your ${mgUsd(g.ytd.goal)} goal`),
-      mgEl("p", "mg-fine", g.earnings.note)));
+      line("Commission", e.commission, e.flat ? `${pct} of what you sell` : `About ${pct} of what you sell, after typical cancellations`),
+      e.hourly ? line("Hourly", e.hourly, `${mgUsd(e.wage)} an hour for about ${e.hours.toLocaleString("en-US")} hours`) : null,
+      mgEl("p", "mg-fine", e.note)));
   }
   kids.push(top, mgYear(g), bottom);
   box.replaceChildren(...kids);
@@ -241,6 +245,15 @@ function mgMonths(g) {
   }
   return mgEl("div", "", bars, mgEl("div", "mg-key", mgEl("span", "", mgEl("i", "s"), "Sold"),
     mgEl("span", "", mgEl("i", "g"), "Goal, in thousands")));
+}
+
+/* one line for managers: what the goal is worth to the agent, and why */
+function gsIncome(e) {
+  if (!e) return "";
+  const c = (v) => "$" + Math.round(100 * v);
+  return `Estimated income at this goal: ${mgUsd(e.amount)}` + (e.hourly ? ` (${mgUsd(e.commission)} commission and ${mgUsd(e.hourly)} hourly). ` : " in commission. ") +
+    (e.flat ? "Outbound pays a flat 3% with no deductions." :
+      `Of every $100 sold, about ${c(e.full)} is kept in full, ${c(e.half)} at half after a paid cancel fee, and ${c(e.lost)} is lost to early cancels.`);
 }
 
 /* ---------- Settings -> Goals ---------- */
@@ -359,7 +372,7 @@ function renderGoalForm(d) {
   const field = (label, i) => mgEl("label", "gs-field", mgEl("span", "", label), i);
   const annual = input(mgUsd(d.active), "Year goal"), note = input(d.note || "", "Note");
   annual.inputMode = "numeric"; note.maxLength = 500; note.placeholder = "Only managers see this";
-  const goalIn = {}, dayIn = {}, tags = {}, usual = {}, total = mgEl("b", "");
+  const goalIn = {}, dayIn = {}, tags = {}, usual = {}, total = mgEl("b", ""), income = mgEl("p", "mg-soft", gsIncome(d.earnings));
   const body = () => ({ agent: d.agent, year: d.year, version: d.version, active: annual.value, note: note.value, manual_months: hand, manual_days: days });
   const paint = () => {
     for (let m = 1; m <= 12; m++) {
@@ -378,6 +391,7 @@ function renderGoalForm(d) {
       if (seq !== GS.seq) return;                 // a newer change is already on its way
       if (r.error) { say(r.error, true); return; }
       for (let m = 1; m <= 12; m++) if (!(m in hand) && goalIn[m] !== document.activeElement) goalIn[m].value = mgUsd(r.months[m]);
+      income.textContent = gsIncome(r.earnings);
       const n = Object.keys(hand).length;
       say((n ? `You set ${Object.keys(hand).map((m) => MG_MONTHS[m - 1]).join(", ")}. ` + (n < 12 ? "The other months adjusted, and all" : "All") : "All") +
         ` 12 months add up to the year goal. Not saved yet.`);
@@ -427,6 +441,6 @@ function renderGoalForm(d) {
     mgEl("p", "mg-soft", `Suggested ${mgUsd(d.recommended)}. ${d.reason || ""}`),
     mgEl("div", "gs-fields", field("Year goal", annual), field("Note (optional)", note)),
     months, mgEl("div", "mg-soft", total, " working days this year. Change a month's days for planned leave and its goal moves to the other months."),
-    msg, buttons, log));
+    income, msg, buttons, log));
   paint();
 }

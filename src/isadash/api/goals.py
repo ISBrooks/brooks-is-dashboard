@@ -9,7 +9,7 @@ from __future__ import annotations
 from fastapi import Request
 from fastapi.responses import JSONResponse
 
-from .. import goalbook, goalsales
+from .. import goalbook, goalpay, goalsales
 from ..goals import GoalError
 from ..store import connect
 from .accounts import _actor
@@ -34,7 +34,8 @@ def _mine(conn, agent: str, manager: bool) -> dict:
     if not row or (row["status"] != "Confirmed" and not manager):
         return {"agent": agent, "year": year, "goal": None}
     sold = goalsales.sold_by_day(conn, year, agent).get(agent, {})
-    out = {"agent": agent, "year": year, "goal": goalbook.standing(row, goalbook.Calendar(conn), sold, on),
+    out = {"agent": agent, "year": year, "goal": goalbook.standing(row, goalbook.Calendar(conn), sold, on,
+                                                                                 goalpay.estimate(conn, _settings, row)),
            "updated": goalsales.as_of(conn)}
     if manager:
         out["hidden_why"] = ("not confirmed" if row["status"] != "Confirmed"
@@ -94,7 +95,7 @@ def api_goals(year: int = 0):
 
 @app.get("/api/goals/agent")
 def api_goals_agent(agent: str, year: int):
-    return _run(lambda conn: goalbook.detail(conn, year, agent))
+    return _run(lambda conn: goalbook.detail(conn, _settings, year, agent))
 
 
 @app.post("/api/goals/preview")
@@ -104,7 +105,8 @@ def api_goals_preview(body: dict):
         old = goalbook.get(conn, int(body["year"]), body["agent"])
         if not old:
             raise GoalError("That agent has no goal yet.")
-        return {"months": goalbook.edited(old, body)["months"]}
+        new = goalbook.edited(old, body)
+        return {"months": new["months"], "earnings": goalpay.estimate(conn, _settings, new)}
     return _run(go)
 
 
@@ -112,7 +114,7 @@ def api_goals_preview(body: dict):
 def api_goals_save(body: dict, request: Request):
     def go(conn):
         goalbook.save(conn, int(body["year"]), body["agent"], body, _actor(request), confirm=body.get("confirm") is True)
-        return {"ok": True, **goalbook.detail(conn, int(body["year"]), body["agent"])}
+        return {"ok": True, **goalbook.detail(conn, _settings, int(body["year"]), body["agent"])}
     return _run(go)
 
 
@@ -120,7 +122,7 @@ def api_goals_save(body: dict, request: Request):
 def api_goals_reset(body: dict, request: Request):
     def go(conn):
         goalbook.reset(conn, int(body["year"]), body["agent"], _actor(request))
-        return {"ok": True, **goalbook.detail(conn, int(body["year"]), body["agent"])}
+        return {"ok": True, **goalbook.detail(conn, _settings, int(body["year"]), body["agent"])}
     return _run(go)
 
 
@@ -137,5 +139,5 @@ def api_goals_add(body: dict, request: Request):
     """A goal for someone who has none yet (a new hire)."""
     def go(conn):
         goalbook.add(conn, int(body["year"]), body["agent"], body["active"], _actor(request), goalbook.today())
-        return {"ok": True, **goalbook.detail(conn, int(body["year"]), body["agent"])}
+        return {"ok": True, **goalbook.detail(conn, _settings, int(body["year"]), body["agent"])}
     return _run(go)
