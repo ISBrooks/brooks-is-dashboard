@@ -235,7 +235,16 @@ _ACCESS: dict[str, tuple | None] = {
     "POST /api/sync": ("sync",),
     # the agent page. An agent login sees its own agent; someone who manages
     # users may preview any agent's page (?as=Name).
-    "GET /api/my/tabs": ("my", "settings.users"),
+    "GET /api/my/tabs": ("my", "settings.users", "settings.goals"),
+    "GET /api/my/goals": ("me.goals", "settings.goals", "settings.users"),
+    "POST /api/my/goals/refresh": ("me.goals", "settings.goals", "settings.users"),
+    "GET /api/goals": ("settings.goals",),
+    "GET /api/goals/agent": ("settings.goals",),
+    "POST /api/goals/preview": ("settings.goals",),
+    "POST /api/goals/save": ("settings.goals",),
+    "POST /api/goals/reset": ("settings.goals",),
+    "POST /api/goals/visible": ("settings.goals",),
+    "POST /api/goals/recalculate": ("settings.goals",),
     "GET /api/my/renewal": ("me.renewal", "settings.users"),
     "GET /api/my/payroll/periods": ("me.payroll", "settings.users"),
     "GET /api/my/payroll/report.csv": ("me.payroll", "settings.users"),

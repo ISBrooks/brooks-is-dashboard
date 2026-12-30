@@ -169,7 +169,11 @@ def api_my_tabs(request: Request, as_agent: str = ""):
     u = _user(request)
     if u and u["kind"] == "agent":
         return {"agent": u["agent"], "tabs": [k for k in auth.AGENT_TAB_KEYS if k in u["permissions"]]}
+    perms = _perms(request)
     name = _my_agent(request, as_agent)
+    if not name and as_agent.strip() and "settings.goals" in perms:
+        # a goals manager who doesn't manage users: that one tab only
+        return {"agent": as_agent.strip(), "tabs": ["me.goals"]}
     if not name:
         return JSONResponse(_NO_AGENT, status_code=403)
     conn = connect(_settings.db_path)
@@ -180,10 +184,12 @@ def api_my_tabs(request: Request, as_agent: str = ""):
     if not rows:
         default = (auth.OUTBOUND_TAB_KEYS if name in _settings.outbound_agents
                    else auth.ISA_TAB_KEYS)
-        return {"agent": name, "tabs": list(default), "login": False}
+        return {"agent": name, "tabs": list(default) + (["me.goals"] if "settings.goals" in perms else []), "login": False}
     have = set()
     for r in rows:
         have |= set(auth.clean_agent_tabs(json.loads(r["permissions"] or "[]")))
+    if "settings.goals" in perms:       # the goals tab itself says when the agent can't see it yet
+        have.add("me.goals")
     return {"agent": name, "tabs": [k for k in auth.AGENT_TAB_KEYS if k in have], "login": True}
 
 

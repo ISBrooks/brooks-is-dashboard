@@ -380,6 +380,7 @@ PERMISSION_GROUPS: list[tuple[str, list[tuple[str, str]]]] = [
                  ("payroll.adjust", "Submit Adjustments (splits, saves, upsells, outbound bonuses)"),
                  ("payroll.run", "Lock & Run Payroll and Outbound team payroll (the buttons)")]),
     ("Settings", [("settings.agents", "Agents, tiers & weights"),
+                  ("settings.goals", "Goals"),
                   ("settings.software", "Software Management"),
                   ("settings.users", "Users")]),
     ("Actions", [("sync", "Run Sync")]),
@@ -394,18 +395,23 @@ AGENT_TABS: list[tuple[str, str]] = [("me.numbers", "My Numbers"),
                                      # the outbound team's one-page view: their
                                      # metrics vs the outbound team + their payroll
                                      # (Dallin, 2026-12-04)
-                                     ("me.outbound", "Outbound page (metrics + payroll)")]
+                                     ("me.outbound", "Outbound page (metrics + payroll)"),
+                                     # off for everyone until a manager turns it on
+                                     # per agent, here or in Settings -> Goals
+                                     ("me.goals", "My Goals")]
 AGENT_TAB_KEYS = [k for k, _ in AGENT_TABS]
 # what an inside-sales agent login gets by default; an outbound agent's login
 # gets OUTBOUND_TAB_KEYS instead
-ISA_TAB_KEYS = [k for k in AGENT_TAB_KEYS if k != "me.outbound"]
+ISA_TAB_KEYS = [k for k in AGENT_TAB_KEYS if k not in ("me.outbound", "me.goals")]
 OUTBOUND_TAB_KEYS = ["me.outbound"]
 # sub-tabs added after the agent logins existed, turned on for every agent
 # login once (the first start with them); unticking one afterwards sticks
 AGENT_TAB_ROLLOUTS = {"me.renewal": "Dallin, 2026-10-19: every agent gets the Renewal Calculator"}
 # the areas the admin password guards today
 ADMIN_KEYS = [k for k in ALL_KEYS
-              if k.split(".")[0] in ("sources", "marketing", "payroll", "settings")]
+              if k.split(".")[0] in ("sources", "marketing", "payroll", "settings")
+              # its own tick: adding it here would stop today's admins being admins
+              and k != "settings.goals"]
 PRESETS = {
     "Admin": list(ALL_KEYS),
     # every regular tab, plus reading the payroll rules and looking up accounts
@@ -413,7 +419,7 @@ PRESETS = {
     # tests it; tick it per person in Users when it's ready (2026-10-09)
     "Manager": [k for k in ALL_KEYS
                 if (k not in ADMIN_KEYS or k in ("payroll.rules", "payroll.lookup"))
-                and not k.startswith("managers.")],
+                and not k.startswith("managers.") and k != "settings.goals"],
     "None": [],
 }
 

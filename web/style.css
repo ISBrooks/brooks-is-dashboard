@@ -1640,3 +1640,95 @@ tr.sc-all.sc-you td:first-child { color: var(--accent); }
 .fs-row .fs-n { text-align: right; font-weight: 600; }
 .fs-row .fs-p { text-align: right; margin: 0; }
 .fs-row.fs-group { border-bottom: 1px solid var(--line); margin-top: 10px; font-weight: 700; color: var(--accent); }
+
+/* ---------- My Goals (agent page) + Settings -> Goals ---------- */
+.mg-card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 20px 22px; min-width: 0; margin-bottom: 16px; }
+.mg-card h3, .mg-month h3 { font-size: 17px; color: var(--accent); }
+.mg-head { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 6px 12px; }
+.mg-pill { display: inline-block; border-radius: 99px; padding: 3px 12px; font-size: 13px; font-weight: 700; white-space: nowrap; }
+.mg-pill.on { background: #e0f2e8; color: #14643e; }
+.mg-pill.mid { background: #fff0d2; color: #79500c; }
+.mg-pill.off { background: #fbe3dd; color: #94331f; }
+.mg-pill.plain { background: var(--accent-soft); color: var(--accent); }
+.mg-soft { color: #59657b; font-size: 14px; }
+.mg-gap { margin: 6px 0 10px; }
+.mg-fine { color: #59657b; font-size: 13px; margin-top: 12px; }
+.mg-top { display: flex; flex-wrap: wrap; background: var(--card); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; margin-bottom: 16px; }
+.mg-today { flex: 1 1 300px; background: var(--navy); color: #fff; padding: 20px 22px; }
+.mg-need { font-size: 44px; line-height: 1.05; font-weight: 700; letter-spacing: -.02em; }
+.mg-sub { color: var(--sky); font-size: 15px; margin-top: 4px; }
+.mg-line { font-size: 16px; margin-top: 10px; }
+.mg-refresh { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin-top: 14px; font-size: 14px; color: #dbe7ef; }
+.mg-refresh button { font: inherit; font-size: 15px; font-weight: 700; min-height: 44px; padding: 0 18px; border: 0; border-radius: 8px; background: var(--sky); color: var(--navy); cursor: pointer; }
+.mg-refresh button:disabled { opacity: .6; cursor: default; }
+.mg-refresh button:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
+.mg-month { flex: 2 1 420px; min-width: 0; padding: 20px 22px; display: flex; flex-direction: column; gap: 14px; }
+.mg-two { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 14px; color: #59657b; }
+.mg-two b { color: var(--ink); font-size: 18px; }
+.mg-bar { height: 16px; background: var(--accent-soft); border-radius: 16px; overflow: hidden; }
+.mg-fill { height: 100%; background: var(--navy); border-radius: 16px; }
+.mg-path { position: relative; height: 280px; margin-top: 34px; }
+.mg-path svg { display: block; width: 100%; height: 100%; overflow: visible; }
+.mg-area { fill: var(--accent-soft); }
+.mg-plan { fill: none; stroke: var(--accent-mid); stroke-width: 2.5; stroke-dasharray: 7 6; vector-effect: non-scaling-stroke; }
+.mg-sold { fill: none; stroke: var(--navy); stroke-width: 5; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
+.mg-dot { position: absolute; width: 22px; height: 22px; margin: -11px 0 0 -11px; border-radius: 50%; background: var(--navy); border: 3px solid #fff; }
+.mg-here { position: absolute; color: var(--accent); font-size: 14px; line-height: 1.3; background: #fff; border: 1px solid var(--line); border-radius: 8px; padding: 5px 10px; }
+.mg-here b, .mg-here span { display: block; }
+.mg-end { position: absolute; right: 0; top: -26px; font-weight: 700; color: var(--accent); }
+.mg-axis { display: flex; margin-top: 6px; }
+.mg-axis span { flex: 1 1 0; text-align: center; font-size: 12px; color: #59657b; }
+.mg-row { display: flex; flex-wrap: wrap; gap: 0 16px; }
+.mg-wide { flex: 2 1 560px; }
+.mg-earn { flex: 1 1 280px; }
+.mg-big { font-size: 30px; font-weight: 700; color: var(--accent); letter-spacing: -.02em; margin-top: 12px; line-height: 1.15; }
+.mg-months { display: flex; gap: 2px; margin-top: 16px; }
+.mg-mo { flex: 1 1 0; min-width: 0; text-align: center; font-size: 12px; color: #59657b; }
+.mg-mo > span { display: block; }
+.mg-mo.now > span { color: var(--accent); font-weight: 700; }
+.mg-stack { position: relative; height: 130px; margin-bottom: 6px; }
+.mg-goal { position: absolute; bottom: 0; left: 8%; right: 8%; background: var(--accent-soft); border-top: 3px solid var(--accent-mid); }
+.mg-got { position: absolute; bottom: 0; left: 22%; right: 22%; background: var(--navy); }
+.mg-key { display: flex; flex-wrap: wrap; gap: 4px 18px; font-size: 13px; color: #59657b; margin-top: 10px; }
+.mg-key i { display: inline-block; width: 12px; height: 12px; margin-right: 6px; vertical-align: -1px; }
+.mg-key i.s { background: var(--navy); }
+.mg-key i.g { background: var(--accent-soft); border-top: 3px solid var(--accent-mid); }
+
+#gs-sum { margin: -4px 0 14px; }
+.gs-table { width: 100%; }
+.gs-table th.num, .gs-table td.num { text-align: right; font-variant-numeric: tabular-nums; }
+.gs-table td { white-space: nowrap; }
+.gs-table tr.sel td { background: var(--accent-soft); }
+.gs-name { font: inherit; font-weight: 700; color: var(--accent); background: none; border: 0; padding: 6px 0; cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
+.gs-tag { margin-left: 8px; font-size: 12px; color: var(--warn-ink); background: var(--warn-bg); border-radius: 6px; padding: 2px 7px; }
+.gs-missing { margin-top: 10px; }
+.gs-switch { display: inline-flex; cursor: pointer; padding: 4px 0; }
+.gs-switch input { position: absolute; opacity: 0; width: 42px; height: 24px; margin: 0; cursor: pointer; }
+.gs-switch span { width: 42px; height: 24px; border-radius: 24px; background: #b9c2cc; position: relative; pointer-events: none; }
+.gs-switch span::after { content: ""; position: absolute; top: 3px; left: 3px; width: 18px; height: 18px; border-radius: 50%; background: #fff; transition: left .15s; }
+.gs-switch input:checked + span { background: var(--good); }
+.gs-switch input:checked + span::after { left: 21px; }
+.gs-switch input:focus-visible + span { outline: 3px solid var(--sky); outline-offset: 2px; }
+#gs-edit { margin-top: 18px; scroll-margin-top: 110px; }
+.gs-form { display: flex; flex-direction: column; gap: 14px; }
+.gs-form input { font: inherit; font-size: 15px; font-weight: 600; width: 100%; height: 42px; padding: 0 10px; border: 1px solid #b9c2cc; border-radius: 8px; background: #fff; color: var(--ink); }
+.gs-form input.hand { border: 2px solid var(--navy); }
+.gs-fields { display: grid; grid-template-columns: minmax(0, 220px) minmax(0, 1fr); gap: 14px; }
+.gs-field span, .gs-mname { display: block; font-size: 13px; color: #59657b; margin-bottom: 4px; }
+.gs-months { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 14px; }
+.gs-dayrow { display: flex; align-items: center; gap: 8px; margin-top: 6px; font-size: 13px; color: #59657b; }
+.gs-form input.gs-days { width: 52px; height: 32px; font-size: 14px; text-align: center; padding: 0 4px; }
+.gs-auto { font: inherit; font-size: 12px; background: none; border: 0; padding: 4px 0; color: var(--accent); text-decoration: underline; cursor: pointer; }
+.gs-msg { font-size: 14px; color: #59657b; }
+.gs-msg:empty { display: none; }
+.gs-msg.bad { color: #94331f; font-weight: 600; }
+.gs-actions { display: flex; flex-wrap: wrap; gap: 10px; }
+.gs-log { font-size: 13px; color: #59657b; }
+.gs-log summary { cursor: pointer; }
+.gs-log div { margin-top: 4px; }
+@media (max-width: 640px) {
+  .mg-path { height: 210px; }
+  .mg-card, .mg-today, .mg-month { padding: 16px; }
+  .gs-fields { grid-template-columns: minmax(0, 1fr); }
+  .gs-months { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}

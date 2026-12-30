@@ -47,6 +47,7 @@
     <div id="me-banner"></div>
     <nav class="subtabs" id="me-subtabs">
       <button data-mesub="numbers" class="active">My Numbers</button>
+      <button data-mesub="goals">My Goals</button>
       <button data-mesub="schedule">Schedule</button>
       <button data-mesub="renewal">Renewal Calculator</button>
       <button data-mesub="payroll">Payroll</button>
@@ -71,6 +72,13 @@
       </div>
       <div id="ob-pay-tiles" class="home-counters me-counters"></div>
       <div id="ob-pay-list" class="ob-pay-list"></div>
+    </div>
+
+    <div id="mesub-goals" class="mesubpanel">
+      <div class="panel-head">
+        <h2>My Goals <span id="mg-year"></span></h2>
+      </div>
+      <div id="mg-body"></div>
     </div>
 
     <div id="mesub-schedule" class="mesubpanel">
@@ -718,6 +726,7 @@
   <section id="panel-settings" class="panel">
     <nav class="subtabs" id="settings-subtabs">
       <button data-ssub="agents" class="active">Agents</button>
+      <button data-ssub="goals">Goals</button>
       <button data-ssub="software">Software Management</button>
       <button data-ssub="users">Users</button>
     </nav>
@@ -737,6 +746,19 @@
     team or flags. Key agents appear on IS #'s &amp; Team Metrics; Power Score
     excludes outbound reps; Team drives the Team Metrics split.</p>
     <div id="set-config"></div>
+    </div>
+
+    <div id="ssub-goals" class="ssubpanel">
+      <div class="panel-head">
+        <h2>Goals <span class="sub">each agent's sold revenue goal for the year</span></h2>
+        <div class="controls">
+          <span id="gs-years" class="year-picker"></span>
+          <button id="gs-calc" class="nav-btn primary" type="button">Calculate</button>
+        </div>
+      </div>
+      <p id="gs-sum" class="mg-soft"></p>
+      <div id="gs-table"></div>
+      <div id="gs-edit"></div>
     </div>
 
     <div id="ssub-software" class="ssubpanel">
@@ -792,6 +814,7 @@
 <script src="/js/schedule.js"></script>
 <script src="/js/payroll.js"></script>
 <script src="/js/settings.js"></script>
+<script src="/js/goals.js"></script>
 <script src="/js/agent-page.js"></script>
 <script src="/js/main.js"></script>
 </body>

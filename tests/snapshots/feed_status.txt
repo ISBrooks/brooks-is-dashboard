@@ -7,6 +7,8 @@
 200 200 /api/formleads
 400 200 /api/formleads_export
 400 200 /api/formstages
+200 200 /api/goals
+422 422 /api/goals/agent
 200 200 /api/home
 200 200 /api/home_daily
 200 200 /api/home_quality
@@ -45,6 +47,7 @@
 403 403 /api/me/prefs
 403 502 /api/my/calls
 403 200 /api/my/clock
+403 200 /api/my/goals
 403 200 /api/my/inbound
 403 502 /api/my/mm
 403 403 /api/my/outbound/metrics

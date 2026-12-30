@@ -163,6 +163,50 @@ CREATE TABLE IF NOT EXISTS auth_log (
     detail TEXT
 );
 CREATE INDEX IF NOT EXISTS auth_log_email ON auth_log (event, email, at);
+
+-- My Goals: one row per agent per year. Months, days and the calculation are JSON.
+CREATE TABLE IF NOT EXISTS agent_goals (
+    year           INTEGER NOT NULL,
+    agent          TEXT NOT NULL,
+    recommended    INTEGER NOT NULL,        -- moves on every recalculation
+    active         INTEGER NOT NULL,        -- what the agent is measured on
+    months         TEXT NOT NULL,           -- {"1": dollars, ...}, always adds up to active
+    manual_months  TEXT NOT NULL DEFAULT '{}',  -- the months a manager set by hand
+    manual_days    TEXT NOT NULL DEFAULT '{}',  -- working days a manager set, by month
+    calc           TEXT NOT NULL,           -- season, usual week, days, baseline, earnings rate
+    reason         TEXT,
+    status         TEXT NOT NULL DEFAULT 'Recommended',   -- or 'Confirmed'
+    edited         INTEGER NOT NULL DEFAULT 0,
+    note           TEXT,
+    confirmed_by   TEXT,
+    confirmed_at   TEXT,
+    updated_by     TEXT,
+    updated_at     TEXT,
+    PRIMARY KEY (year, agent)
+);
+
+CREATE TABLE IF NOT EXISTS agent_goal_history (
+    id      INTEGER PRIMARY KEY AUTOINCREMENT,
+    at      TEXT NOT NULL,
+    who     TEXT,
+    year    INTEGER NOT NULL,
+    agent   TEXT NOT NULL,
+    action  TEXT NOT NULL,                  -- recommended | edited | confirmed | reset
+    before  TEXT,
+    after   TEXT NOT NULL
+);
+
+-- sales dated since the last full sync, for My Goals only (goalsales.py). No
+-- other tab reads this, and the refresh never writes subscriptions.
+CREATE TABLE IF NOT EXISTS goal_live_sales (
+    subscription_id TEXT PRIMARY KEY,
+    sold_by         TEXT,
+    date_added_utc  TEXT,
+    contract_value  REAL,
+    initial_status  TEXT,
+    source          TEXT,
+    fetched_at      TEXT NOT NULL
+);
 """
 
 
