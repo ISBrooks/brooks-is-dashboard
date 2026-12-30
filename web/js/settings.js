@@ -14,6 +14,7 @@ function showSettingsSub(sub) {
     p.classList.toggle("active", p.id === "ssub-" + sub));
   if (sub === "agents") loadSettings();
   if (sub === "users") loadUsers();
+  if (sub === "goals") loadGoalSettings(GS.year);
   if (sub === "software") loadSoftware();   // fresh check EVERY time it's opened — never polled
 }
 
@@ -38,11 +39,11 @@ async function loadUsers() {
 function usAllKeys() { return US.groups.flatMap((g) => g.items.map((i) => i.key)); }
 
 // the page tabs an agent login starts with: the outbound team gets the one
-// Outbound page; everyone else every inside-sales tab
+// Outbound page; everyone else every inside-sales tab. My Goals starts off
 function usDefaultTabs(agent) {
   const keys = (US.agent_tabs || []).map((t) => t.key);
   return (US.outbound_agents || []).includes(agent)
-    ? keys.filter((k) => k === "me.outbound") : keys.filter((k) => k !== "me.outbound");
+    ? keys.filter((k) => k === "me.outbound") : keys.filter((k) => k !== "me.outbound" && k !== "me.goals");
 }
 
 function usAccess(u) {

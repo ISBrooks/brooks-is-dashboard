@@ -41,11 +41,11 @@ const Router = (() => {
                 subs: { spend: "spend-roas", sources: "sales-data", volume: "lead-volume",
                         bysource: "volume-by-source", formleads: "form-leads" } },
     settings: { slug: "settings", title: "Settings", strip: "#settings-subtabs", attr: "ssub",
-                subs: { agents: "agents", software: "software", users: "users" } },
+                subs: { agents: "agents", goals: "goals", software: "software", users: "users" } },
   };
   // the agent page (what an agent login sees, and the /?as=Name preview)
   const ME = { slug: "my", strip: "#me-subtabs", attr: "mesub",
-               subs: { numbers: "numbers", schedule: "schedule", renewal: "renewal-calculator", payroll: "payroll",
+               subs: { numbers: "numbers", goals: "goals", schedule: "schedule", renewal: "renewal-calculator", payroll: "payroll",
                        outbound: "outbound" } };
   // old address word -> current one, so a renamed address keeps working
   const ALIASES = {};

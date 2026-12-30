@@ -24,6 +24,8 @@ GET /api/export
 GET /api/formleads
 GET /api/formleads_export
 GET /api/formstages
+GET /api/goals
+GET /api/goals/agent
 GET /api/home
 GET /api/home_daily
 GET /api/home_quality
@@ -64,6 +66,7 @@ GET /api/me
 GET /api/me/prefs
 GET /api/my/calls
 GET /api/my/clock
+GET /api/my/goals
 GET /api/my/inbound
 GET /api/my/mm
 GET /api/my/outbound/metrics
@@ -126,6 +129,11 @@ POST /api/commissions/roster
 POST /api/commissions/runpayroll
 POST /api/config
 POST /api/config/reset
+POST /api/goals/preview
+POST /api/goals/recalculate
+POST /api/goals/reset
+POST /api/goals/save
+POST /api/goals/visible
 POST /api/login
 POST /api/managers/agents
 POST /api/managers/auto_clockout
@@ -146,6 +154,7 @@ POST /api/managers/timeoff/revoke
 POST /api/managers/timeoff/save
 POST /api/my/clock/in
 POST /api/my/clock/out
+POST /api/my/goals/refresh
 POST /api/my/timeoff
 POST /api/my/timeoff/cancel
 POST /api/powerscore_export

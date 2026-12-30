@@ -382,6 +382,7 @@ async function initAgentPage(previewAs) {
     if (b.dataset.mesub === "renewal") loadRenewal(asQ);
     if (b.dataset.mesub === "payroll") loadMyPayroll(asQ);
     if (b.dataset.mesub === "outbound") loadOutboundPage(asQ, who);
+    if (b.dataset.mesub === "goals") loadMyGoals(asQ);
   };
   if (meStrip && !meStrip.dataset.bound) {
     meStrip.dataset.bound = "1";

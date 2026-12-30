@@ -198,7 +198,7 @@ function firstAllowedTab() {
 async function init() {
   await loadMe();
   const previewAs = new URLSearchParams(location.search).get("as");
-  if ((ME.user && ME.user.kind === "agent") || (previewAs && can("settings.users"))) {
+  if ((ME.user && ME.user.kind === "agent") || (previewAs && (can("settings.users") || can("settings.goals")))) {
     await initAgentPage(ME.user && ME.user.kind === "agent" ? "" : previewAs);
     return;
   }
