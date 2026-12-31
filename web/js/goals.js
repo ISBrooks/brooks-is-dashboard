@@ -425,7 +425,7 @@ function renderGoalForm(d) {
     if (confirm(`Reset ${d.agent} to the suggested ${mgUsd(d.recommended)}?\n\nYour year goal, months and working days for them are cleared, and ` +
       "the goal goes back to not confirmed, so they stop seeing it until you confirm it again.")) send("reset", {}, `${first} is back to the suggested goal.`);
   }));
-  const open = mgEl("a", "", `Open ${first}'s My Goals page`); open.href = "/my/goals?as=" + encodeURIComponent(d.agent); open.target = "_blank"; open.rel = "noopener";
+  const open = mgEl("a", "", `Open ${first}'s My Goals page`); open.href = "/my/goals?as=" + encodeURIComponent(d.agent) + "&goals=1"; open.target = "_blank"; open.rel = "noopener";
   const did = { recommended: "Suggested goal loaded", added: "Goal set", edited: "Edited", confirmed: "Confirmed", reset: "Reset to suggested" };
   const log = mgEl("details", "gs-log", mgEl("summary", "", "Changes"), ...d.history.map((h) => mgEl("div", "", `${mgTime(h.at)}: ${did[h.action] || h.action} by ${h.who || "the dashboard"}. ` +
     (h.was != null && h.was !== h.active ? `${mgUsd(h.was)} to ${mgUsd(h.active)}` : mgUsd(h.active)))));

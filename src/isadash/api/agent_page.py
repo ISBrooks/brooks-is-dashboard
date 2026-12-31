@@ -162,10 +162,11 @@ def api_my_pto(request: Request, as_agent: str = ""):
 
 
 @app.get("/api/my/tabs")
-def api_my_tabs(request: Request, as_agent: str = ""):
+def api_my_tabs(request: Request, as_agent: str = "", goals: int = 0):
     """Which of the agent page's sub-tabs this agent may see. For a
     user-manager previewing /?as=Name it is that agent's login's setting
-    (all three when they have no login yet)."""
+    (all three when they have no login yet). goals=1 is the link from
+    Settings, Goals: it adds My Goals so a manager can check it early."""
     u = _user(request)
     if u and u["kind"] == "agent":
         return {"agent": u["agent"], "tabs": [k for k in auth.AGENT_TAB_KEYS if k in u["permissions"]]}
@@ -184,11 +185,11 @@ def api_my_tabs(request: Request, as_agent: str = ""):
     if not rows:
         default = (auth.OUTBOUND_TAB_KEYS if name in _settings.outbound_agents
                    else auth.ISA_TAB_KEYS)
-        return {"agent": name, "tabs": list(default) + (["me.goals"] if "settings.goals" in perms else []), "login": False}
+        return {"agent": name, "tabs": list(default) + (["me.goals"] if goals and "settings.goals" in perms else []), "login": False}
     have = set()
     for r in rows:
         have |= set(auth.clean_agent_tabs(json.loads(r["permissions"] or "[]")))
-    if "settings.goals" in perms:       # the goals tab itself says when the agent can't see it yet
+    if goals and "settings.goals" in perms:       # the goals tab itself says when the agent can't see it yet
         have.add("me.goals")
     return {"agent": name, "tabs": [k for k in auth.AGENT_TAB_KEYS if k in have], "login": True}
 

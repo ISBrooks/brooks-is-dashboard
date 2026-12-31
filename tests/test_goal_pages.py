@@ -502,6 +502,17 @@ def test_a_goals_manager_previews_that_tab_only(conn, login):
     assert boss.get("/api/my/ytd?as_agent=Avery%20Stone").status_code == 403
 
 
+def test_previewing_an_agent_shows_only_what_is_ticked(conn, login):
+    login("agent", ME, ["me.numbers"])
+    boss = login("staff", None, ["settings.goals", "settings.users"])
+    for agent in (ME, THIRD, OUTBOUND):                                     # with a login, and without one
+        url = f"/api/my/tabs?as_agent={agent}"
+        assert "me.goals" not in boss.get(url).json()["tabs"]
+        assert "me.goals" in boss.get(url + "&goals=1").json()["tabs"]      # opened from Settings, Goals
+    boss.post("/api/goals/visible", json={"agent": ME, "on": True})
+    assert "me.goals" in boss.get(f"/api/my/tabs?as_agent={ME}").json()["tabs"]
+
+
 def test_the_manager_table_and_form(conn, login):
     seed(conn, ME, 120_000)
     login("agent", OTHER, ["me.numbers"], status="disabled")             # left the team

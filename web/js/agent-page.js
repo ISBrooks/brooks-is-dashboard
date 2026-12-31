@@ -373,7 +373,7 @@ async function initAgentPage(previewAs) {
   // this agent's login is allowed (Settings -> Users); a missing one is
   // simply not there, and its data feeds refuse too
   let tabs = ["me.numbers", "me.schedule", "me.renewal", "me.payroll"];
-  try { const t = await (await fetch(`/api/my/tabs?x=1${asQ}`)).json(); if (t && t.tabs) tabs = t.tabs; } catch (e) { /* keep all */ }
+  try { const t = await (await fetch(`/api/my/tabs?goals=${previewAs && new URLSearchParams(location.search).has("goals") ? 1 : 0}${asQ}`)).json(); if (t && t.tabs) tabs = t.tabs; } catch (e) { /* keep all */ }
   const meStrip = $("#me-subtabs");
   const showMeSub = (b) => {
     meStrip.querySelectorAll("button").forEach((x) => x.classList.toggle("active", x === b));
