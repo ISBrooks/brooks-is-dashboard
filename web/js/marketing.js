@@ -206,8 +206,10 @@ async function loadMkHistory(kind) {
 
 function renderMkHistory(kind) {
   const H = MH[kind], d = H.data, S = H.S;
+  // this year's line stops at this week instead of running along zero to December
   const agents = d.rows.filter((r) => r.combined.some((v) => v)).map((r) =>
-    ({ agent: String(r.year), months: r.combined.map((v) => (v == null ? 0 : v)), total: r.combined_total || 0 }));
+    ({ agent: String(r.year), months: (r.year === d.current_year ? r.combined.slice(0, d.current_week) : r.combined).map((v) => (v == null ? 0 : v)),
+       total: r.combined_total || 0 }));
   S.chart = { year: "", months: d.weeks, agents };
   S.hidden = new Set(); S.colorOf = {};
   agents.slice().reverse().forEach((a, i) => { S.colorOf[a.agent] = YEAR_PAL[i % YEAR_PAL.length]; });
@@ -518,9 +520,13 @@ function renderSpendWindows(d) {
     `Sources with no spend line (referrals, renewals, upsells, in-house campaigns) are listed too, with $0 spend and “Free” ROAS; ` +
     `the totals and the chart's Revenue line count ALL revenue, the same total as the Revenue tab. ` +
     `ROAS colours: 2.5× and up green, 2× to 2.5× yellow, under 2× red. ` +
-    `On the weekly chart, a week cut by the start of the dates (Dec 28 – Jan 3 for year to date) counts only its share of ` +
+    `On the weekly chart, a week cut by the start of the dates (the week of January 1 for year to date) counts only its share of ` +
     `that week's spend, by days, since the sheet's spend is weekly. ` + (d.notes || []).join(" "));
   if (d.chart || MS.chartView) spendChart(d);
+  else {                                     // the first days of January: no finished week with spend yet
+    $("#ms-chart").replaceChildren(noData(`No complete ${new Date().getFullYear()} week with spend on the sheet yet. Pick other dates above to see earlier weeks.`));
+    $("#ms-ytd").replaceChildren();
+  }
 }
 
 // the weekly chart: three lines (spend, revenue, CPA %) summing whatever mix of

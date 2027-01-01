@@ -797,7 +797,9 @@ def _genesys_year(settings, year: int) -> list[int]:
             i = widx.get(wk)
             if i is not None:
                 series[i] += v["offered"]
-    if year < today.year:
+    # kept for good only once the year's last week is over: the week of Dec 27,
+    # 2026 runs to Jan 2, so saving it on Jan 1 would freeze it part-counted
+    if weeks[-1] + timedelta(days=7) <= today:
         _long[year] = series
     return series
 

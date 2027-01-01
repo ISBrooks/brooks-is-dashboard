@@ -54,14 +54,17 @@ def shift_hours(cell: str) -> float | None:
 
 
 def _date_for(month: int, day: int, today: date) -> date:
-    """The sheet's labels carry no year: pick the candidate nearest today."""
+    """The sheet's labels carry no year: pick the candidate nearest today that
+    is a Monday, as every block starts on one. Nearest alone turned last
+    January's block into a made-up week this January. A label that is no Monday
+    in any year nearby (a typo) still gets the nearest date."""
     cands = []
-    for y in (today.year - 1, today.year, today.year + 1):
+    for y in range(today.year - 4, today.year + 2):
         try:
             cands.append(date(y, month, day))
         except ValueError:
             pass
-    return min(cands, key=lambda d: abs((d - today).days))
+    return min([d for d in cands if d.weekday() == 0] or cands, key=lambda d: abs((d - today).days))
 
 
 def parse_website_schedule(rows: list[list[str]], today: date) -> dict[str, dict[str, list[str]]]:

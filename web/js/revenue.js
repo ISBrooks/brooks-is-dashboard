@@ -378,6 +378,11 @@ function revChartSvg(d, container, tip, S = REV) {
     p.setAttribute("stroke-width", "2"); p.setAttribute("stroke-linejoin", "round");
     if (onRight(a.agent)) p.setAttribute("stroke-dasharray", "6 4");
     p.setAttribute("stroke-linecap", "round"); svg.appendChild(p);
+    if (a.months.length === 1) {                 // one point makes no line (every January): draw a dot
+      const c = document.createElementNS(ns, "circle");
+      c.setAttribute("cx", X(0)); c.setAttribute("cy", Yc(a.months[0])); c.setAttribute("r", "4");
+      c.setAttribute("fill", color); svg.appendChild(c);
+    }
   }
   const guide = document.createElementNS(ns, "line");
   guide.setAttribute("class", "trend-guide"); guide.setAttribute("y1", M.t); guide.setAttribute("y2", H - M.b);

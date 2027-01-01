@@ -616,6 +616,10 @@ def _revenue_data(year: int = 0, by: str = "agent") -> dict:
         # the current year stops at the current month — no empty future months
         # (so the chart/table end cleanly instead of diving to $0)
         n_months = now_pac.month if year == cur_year else 12
+        # ...and "Other" is judged on the part of the year that has passed: against
+        # the full amount, everyone sat in Other for the first weeks of January
+        if year == cur_year:
+            OTHER_MIN *= now_pac.timetuple().tm_yday / 365
 
         # office-staff sellers only (type 0): fr employee id -> person name
         emp = {r["fr_employee_id"]: r["name"] for r in conn.execute(
